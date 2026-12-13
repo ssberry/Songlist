@@ -2,6 +2,6 @@
 
 화요모임팀 콘티 악보 도구. 악보 이미지에 송폼·구간·세션을 표기하고, 리드시트를 조옮김해 JPG/PDF로 저장한다.
 
-- 주소: https://ssberry.github.io/songlist/
+- 주소: https://ssberry.github.io/Songlist/
 - 이 저장소에는 코드만 둔다. 악보, 가사, API 키는 넣지 않는다.
 - 자동 분석은 쓰는 사람이 "분석 키"에 넣은 Anthropic API 키로 돌아가고, 키는 그 브라우저에만 저장된다.
