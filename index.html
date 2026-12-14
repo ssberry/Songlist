@@ -1388,7 +1388,7 @@ $("file").addEventListener("change",function(){
   if(docs.length===1&&docs[0].example){docs=[];cur=-1;}
   var first=docs.length,bad=0;
   files.reduce(function(p,f){
-    return p.then(function(){return readImage(f).then(function(c){openDoc(c,f.name.replace(/\.[^.]+$/,""),false);},function(){bad++;});});
+    return p.then(function(){return readImage(f).then(function(c){var nm=f.name.replace(/\.[^.]+$/,""),d=openDoc(c,nm,false);d.fileTitle=nm;},function(){bad++;});});
   },Promise.resolve()).then(function(){
     var added=docs.length-first,msg;
     if(!docs.length){loadExample();showDoc(0);}
@@ -1398,8 +1398,38 @@ $("file").addEventListener("change",function(){
     else msg="악보 "+added+"장을 불러왔습니다. 위의 곡 버튼으로 오가며 작업하세요."+(canAnalyze()?" 전체 분석으로 한꺼번에 읽을 수 있습니다.":"");
     if(added&&bad)msg+=" 열 수 없는 파일 "+bad+"개는 건너뛰었습니다.";
     $("anStatus").textContent=msg;
+    if(added)readTitles(docs.slice(first));
   });
 });
+
+/* 악보를 불러오면 맨 위(첫 오선 위)만 잘라 제목과 BPM을 읽어 둔다. 사용자가 제목을 이미 고쳤으면 건드리지 않는다 */
+function readTitles(list){
+  return list.reduce(function(p,d){return p.then(function(){return readTitle(d).catch(function(){});});},Promise.resolve());
+}
+function readTitle(d){
+  if(docs.indexOf(d)<0||d.example)return Promise.resolve();
+  var snap=withDoc(d,function(){return {base:base,W:W,imgH:imgH,top:systems.length?systems[0].top:0};});
+  var y1=Math.round(snap.top>snap.imgH*0.06?snap.top:snap.imgH*0.22);
+  y1=Math.min(snap.imgH,Math.max(Math.round(snap.imgH*0.1),y1));
+  var k=Math.min(1,1000/snap.W),c=document.createElement("canvas");
+  c.width=Math.round(snap.W*k);c.height=Math.max(1,Math.round(y1*k));
+  var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(snap.base,0,0,snap.W,y1,0,0,c.width,c.height);
+  return engine().then(function(eng){
+    return toBlob(c,"image/jpeg",0.85).then(function(b){
+      return eng.json("This image is the top part of a Korean worship song sheet. Reply with ONLY one JSON object: "+
+        '{"title":string|null,"bpm":number|null}. title: the song title exactly as printed (usually the largest text), without composer, arranger, lyricist, key, tempo or web address. '+
+        "bpm: the tempo if printed (for example BPM65 or a quarter note = 90), else null.",[b],undefined);
+    });
+  }).then(function(o){
+    if(!o||docs.indexOf(d)<0)return;
+    withDoc(d,function(){
+      var t=typeof o.title==="string"?o.title.trim().slice(0,60):"";
+      if(t&&(S.title===d.fileTitle||!S.title)){S.title=t;ensureFonts(t);}
+      if(!S.bpm&&o.bpm&&isFinite(Number(o.bpm)))S.bpm=String(Math.round(Number(o.bpm)));
+    });
+    syncInputs();refreshSongs();render();
+  });
+}
 
 /* ---------- 분석 (Claude에게 악보 읽기 요청) ---------- */
 /* Claude 밖(일반 웹 주소)에서 열린 경우: 저장은 브라우저가 직접 하고, 분석은 팀 암호로 분석 서버에 맡긴다.
