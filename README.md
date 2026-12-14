@@ -6,6 +6,8 @@
 - 이 저장소에는 코드만 둔다. 악보, 가사, API 키는 넣지 않는다.
 - 웹 주소는 처음 열 때 팀 암호를 묻는다. 맞으면 그 기기에 기억하고 다시 묻지 않는다. 페이지 자체는 공개 코드라 이 잠금은 가림막이고, 실제로 막는 것은 분석 서버의 암호 확인이다. 페이지는 악보 조각을 분석 서버(Supabase 함수 `conti-analyze`)로 보내고, 서버가 암호를 확인한 뒤 Anthropic에 대신 묻는다. API 키는 서버에만 있다.
 
+- 보관함: "보관함에 저장"을 누르거나 JPG·PDF로 저장하면 곡의 편집 상태와 악보 이미지가 찬양DB Supabase의 비공개 표 `conti_songs`와 비공개 저장소 `conti`에 남는다. "보관함 열기"로 다시 불러와 반복·송폼만 고쳐 다시 저장한다. 표는 TuesWorship 저장소 `supabase/migrations/030_conti_songs.sql`이 만든다.
+
 ## 분석 서버 설정 (한 번만)
 
 저장소 Settings → Secrets and variables → Actions에 세 개를 넣고, Actions 탭에서 "분석 서버 배포"를 실행한다.

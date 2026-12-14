@@ -1,9 +1,89 @@
-// 콘티 편집기 분석 서버. 팀 암호를 확인한 뒤 악보 이미지를 Anthropic에 대신 보내고 답의 글자만 돌려준다.
+// 콘티 편집기 서버. 팀 암호를 확인한 뒤
+//  - 분석: 악보 이미지를 Anthropic에 대신 보내고 답의 글자만 돌려준다.
+//  - 보관함(action list/load/save/delete): 작업한 곡을 conti_songs 표와 비공개 저장소 conti에 남기고 꺼낸다.
 // API 키와 팀 암호는 Supabase 함수 비밀값(ANTHROPIC_API_KEY, TEAM_PASS)에만 있다.
+// 표와 저장소는 서비스 키로만 읽고 쓴다(공개 키로는 막혀 있다).
 const API = Deno.env.get("ANTHROPIC_URL") || "https://api.anthropic.com/v1/messages";
 const MODEL = Deno.env.get("CONTI_MODEL") || "claude-sonnet-5-5";
 const ORIGINS = ["https://ssberry.github.io"];
 const MAX_IMAGES = 6, MAX_IMAGE_B64 = 3_000_000, MAX_PROMPT = 12_000;
+const MAX_SHEET_B64 = 8_000_000, MAX_STATE = 400_000;
+const SB_URL = Deno.env.get("SUPABASE_URL") || "", SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function sbHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const h: Record<string, string> = { apikey: SB_KEY, ...extra };
+  if (SB_KEY.startsWith("eyJ")) h.authorization = "Bearer " + SB_KEY;
+  return h;
+}
+function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64), u = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function bytesToB64(u: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function str(v: unknown, n: number): string { return typeof v === "string" ? v.slice(0, n) : ""; }
+
+/* 보관함. 성공하면 [상태코드, 내용]을 돌려준다 */
+// deno-lint-ignore no-explicit-any
+async function library(action: string, b: any): Promise<[number, unknown]> {
+  if (!SB_URL || !SB_KEY) return [500, { error: "not_configured" }];
+  const rest = SB_URL + "/rest/v1/conti_songs", store = SB_URL + "/storage/v1/object/conti/";
+  if (action === "list") {
+    const r = await fetch(rest + "?select=id,title,song_key,bpm,updated_at&order=updated_at.desc&limit=500", { headers: sbHeaders() });
+    if (!r.ok) { console.error("list", r.status, await r.text()); return [502, { error: "db" }]; }
+    return [200, { songs: await r.json() }];
+  }
+  if (action === "load") {
+    if (typeof b.id !== "string" || !UUID.test(b.id)) return [400, { error: "bad_request" }];
+    const r = await fetch(rest + "?select=*&id=eq." + b.id, { headers: sbHeaders() });
+    const rows = r.ok ? await r.json() : null;
+    if (!rows) { console.error("load", r.status); return [502, { error: "db" }]; }
+    if (!rows.length) return [404, { error: "not_found" }];
+    const row = rows[0];
+    const im = await fetch(store.replace("/object/conti/", "/object/authenticated/conti/") + row.image_path, { headers: sbHeaders() });
+    if (!im.ok) { console.error("image", im.status, await im.text()); return [502, { error: "storage" }]; }
+    return [200, { song: { id: row.id, title: row.title, key: row.song_key, bpm: row.bpm, state: row.state, updated_at: row.updated_at },
+      image: bytesToB64(new Uint8Array(await im.arrayBuffer())) }];
+  }
+  if (action === "save") {
+    if (!b.state || typeof b.state !== "object" || JSON.stringify(b.state).length > MAX_STATE) return [400, { error: "bad_request" }];
+    const meta = { title: str(b.title, 80), song_key: str(b.key, 4), bpm: str(b.bpm, 4), state: b.state, updated_at: new Date().toISOString() };
+    if (typeof b.id === "string" && UUID.test(b.id)) {
+      const r = await fetch(rest + "?id=eq." + b.id, { method: "PATCH",
+        headers: sbHeaders({ "content-type": "application/json", prefer: "return=representation" }), body: JSON.stringify(meta) });
+      const rows = r.ok ? await r.json() : null;
+      if (!rows) { console.error("update", r.status); return [502, { error: "db" }]; }
+      if (!rows.length) return [404, { error: "not_found" }];
+      return [200, { id: b.id, updated_at: meta.updated_at }];
+    }
+    if (typeof b.image !== "string" || !b.image || b.image.length > MAX_SHEET_B64) return [413, { error: "image_rejected" }];
+    const id = crypto.randomUUID(), path = "songs/" + id + ".jpg";
+    const up = await fetch(store + path, { method: "POST",
+      headers: sbHeaders({ "content-type": "image/jpeg", "x-upsert": "true" }), body: new Blob([b64ToBytes(b.image)], { type: "image/jpeg" }) });
+    if (!up.ok) { console.error("upload", up.status, await up.text()); return [502, { error: "storage" }]; }
+    const r = await fetch(rest, { method: "POST", headers: sbHeaders({ "content-type": "application/json", prefer: "return=minimal" }),
+      body: JSON.stringify({ id, ...meta, image_path: path, image_w: Number(b.w) || null, image_h: Number(b.h) || null }) });
+    if (!r.ok) { console.error("insert", r.status, await r.text()); return [502, { error: "db" }]; }
+    return [200, { id, updated_at: meta.updated_at }];
+  }
+  if (action === "delete") {
+    if (typeof b.id !== "string" || !UUID.test(b.id)) return [400, { error: "bad_request" }];
+    const r = await fetch(rest + "?id=eq." + b.id, { method: "DELETE", headers: sbHeaders({ prefer: "return=representation" }) });
+    const rows = r.ok ? await r.json() : null;
+    if (!rows) return [502, { error: "db" }];
+    if (rows[0]?.image_path) {
+      await fetch(SB_URL + "/storage/v1/object/conti", { method: "DELETE",
+        headers: sbHeaders({ "content-type": "application/json" }), body: JSON.stringify({ prefixes: [rows[0].image_path] }) });
+    }
+    return [200, { ok: true }];
+  }
+  return [400, { error: "bad_request" }];
+}
 
 function cors(origin: string | null): Record<string, string> {
   const ok = origin && (ORIGINS.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
@@ -30,13 +110,18 @@ Deno.serve(async (req) => {
   const KEY = Deno.env.get("ANTHROPIC_API_KEY"), PASS = Deno.env.get("TEAM_PASS");
   if (!KEY || !PASS) return out(500, { error: "not_configured" });
 
-  let body: { pass?: unknown; check?: unknown; prompt?: unknown; images?: unknown };
+  // deno-lint-ignore no-explicit-any
+  let body: any;
   try { body = await req.json(); } catch { return out(400, { error: "bad_request" }); }
-  if (typeof body.pass !== "string" || !same(body.pass, PASS)) {
+  if (!body || typeof body.pass !== "string" || !same(body.pass, PASS)) {
     await new Promise((r) => setTimeout(r, 1500)); // 암호 맞히기를 느리게
     return out(401, { error: "bad_pass" });
   }
   if (body.check === true) return out(200, { ok: true }); // 입장 화면의 암호 확인만
+  if (typeof body.action === "string") {
+    try { const [st, res] = await library(body.action, body); return out(st, res); }
+    catch (e) { console.error("library", e); return out(502, { error: "server" }); }
+  }
   const prompt = body.prompt, images = body.images;
   if (typeof prompt !== "string" || prompt.length > MAX_PROMPT) return out(400, { error: "bad_request" });
   if (!Array.isArray(images) || images.length < 1 || images.length > MAX_IMAGES ||

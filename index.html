@@ -68,6 +68,15 @@ button{cursor:pointer}
 .gate-card .status{flex:none}
 .songs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .songchip{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 11px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:34px}
+.lib[hidden]{display:none}
+.lib .row{flex-wrap:nowrap}
+.lib .inp{flex:1;min-width:0}
+.liblist{list-style:none;margin:8px 0 0;padding:0;max-height:55vh;overflow:auto;border-top:1px solid var(--line)}
+.liblist li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.liblist .open{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);padding:10px 4px;font:inherit;cursor:pointer}
+.liblist .open b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.liblist .open span{font-size:12px;color:var(--muted)}
+.liblist .open[aria-current=true] b::after{content:" · 열려 있음";font-weight:400;color:var(--accent)}
 .songchip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 @media (max-width:640px){.f-file,.f-title{grid-column:span 12}.f-bpm,.f-key{grid-column:span 6}}
 </style>
@@ -77,6 +86,17 @@ button{cursor:pointer}
   <button class="tb" id="songLeft" aria-label="이 곡을 앞 순서로">◀</button>
   <button class="tb" id="songRight" aria-label="이 곡을 뒤 순서로">▶</button>
   <button class="tb" id="songClose">이 곡 닫기</button>
+  <button class="tb strong" id="libSave" hidden>보관함에 저장</button>
+  <button class="tb" id="libOpen" hidden>보관함 열기</button>
+</section>
+
+<section class="panel lib" id="lib" hidden aria-label="보관함">
+  <div class="row">
+    <input class="inp" id="libQ" type="search" placeholder="곡 제목으로 찾기" autocomplete="off">
+    <button class="tb" id="libClose">닫기</button>
+  </div>
+  <p class="status" id="libMsg" aria-live="polite"></p>
+  <ul class="liblist" id="libList"></ul>
 </section>
 
 <section class="panel info" aria-label="곡 정보">
@@ -1293,7 +1313,7 @@ function showGate(msg){
   setTimeout(function(){$("gatePass").focus();},50);
 }
 if(STANDALONE){
-  $("lead-in").textContent="악보를 여러 장 올려 곡마다 1번부터 6번까지 차례로 누르면 콘티 악보와 리드시트가 나옵니다. 악보는 어디에도 저장되지 않고, 분석을 누를 때만 악보 이미지가 팀 분석 서버를 거쳐 Anthropic(Claude를 만든 회사)으로 전송됩니다. 페이지를 닫으면 작업이 사라지니 끝낼 때마다 저장하세요.";
+  $("lead-in").textContent="악보를 여러 장 올려 곡마다 1번부터 6번까지 차례로 누르면 콘티 악보와 리드시트가 나옵니다. 보관함에 저장한 곡은 팀 전용 서버에 남아서, 다음에 보관함 열기로 불러와 반복이나 송폼만 고칠 수 있습니다. JPG·PDF로 저장할 때도 보관함에 함께 남습니다. 분석을 누르면 악보 이미지가 Anthropic(Claude를 만든 회사)으로 전송됩니다.";
   if(!getKey())showGate();
   $("gateForm").addEventListener("submit",function(e){
     e.preventDefault();
@@ -1323,6 +1343,114 @@ function serverJson(pass,prompt,blobs,signal){
       try{return JSON.parse(text.slice(a,b+1));}catch(e){throw {code:"invalid_json"};}
     });
   },function(e){throw (e&&e.code)?e:{code:(e&&e.name==="AbortError")?"cancelled":"network"};});
+}
+/* ---------- 보관함: 작업한 곡을 서버(비공개 표와 저장소)에 남기고 다시 연다. 웹 주소에서만 ---------- */
+function api(body){
+  body.pass=getKey();
+  return fetch(SERVER,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}).then(function(r){
+    return r.json().catch(function(){return null;}).then(function(j){
+      if(!r.ok||!j||j.error){
+        var c=(j&&j.error)||"server";
+        if(c==="bad_pass"){setKey("");showGate("팀 암호가 바뀌었습니다. 새 암호를 넣으세요.");}
+        throw {code:c};
+      }
+      return j;
+    });
+  },function(e){throw (e&&e.code)?e:{code:"network"};});
+}
+function libError(e){
+  var c=e&&e.code;
+  return c==="bad_pass"?"팀 암호를 다시 넣은 뒤 눌러 주세요.":c==="network"?"서버에 닿지 못했습니다. 인터넷 연결을 확인해 주세요.":
+    c==="image_rejected"?"악보 이미지가 너무 큽니다.":"보관함에 문제가 있습니다. 잠시 뒤 다시 눌러 주세요.";
+}
+function isDirty(d){return !d.example&&withDoc(d,snapshot)!==d.savedSig;}
+function saveOne(d){
+  var st=withDoc(d,function(){return {sig:snapshot(),title:S.title,key:S.key,bpm:S.bpm,w:W,h:imgH,base:base};});
+  if(d.dbId&&st.sig===d.savedSig)return Promise.resolve(false);
+  var body={action:"save",title:st.title,key:st.key,bpm:st.bpm,state:JSON.parse(st.sig)};
+  var go=d.dbId?(body.id=d.dbId,api(body)):toBlob(st.base,"image/jpeg",0.9).then(blobB64).then(function(b64){
+    body.image=b64;body.w=st.w;body.h=st.h;return api(body);
+  });
+  return go.then(function(j){d.dbId=j.id;d.savedSig=st.sig;return true;},function(e){
+    if(e&&e.code==="not_found"&&d.dbId){d.dbId=null;return saveOne(d);}
+    throw e;
+  });
+}
+var libBusy=false;
+function libSaveAll(quiet){
+  if(!STANDALONE||libBusy)return Promise.resolve();
+  var list=docs.filter(function(d){return !d.example;});
+  if(!list.length){if(!quiet)setTip("저장할 곡이 없습니다. 악보를 먼저 불러오세요.");return Promise.resolve();}
+  if(cur>=0)saveDoc(docs[cur]);
+  libBusy=true;$("libSave").disabled=true;var n=0;
+  return list.reduce(function(p,d){return p.then(function(){return saveOne(d).then(function(ch){if(ch)n++;});});},Promise.resolve())
+    .then(function(){
+      if(!quiet)setTip(n?("보관함에 "+n+"곡을 저장했습니다. 다음에 보관함 열기에서 이어서 고칠 수 있습니다."):"바뀐 곳이 없어 그대로 두었습니다.");
+      else if(n)setTip("보관함에도 저장했습니다.");
+      if(!$("lib").hidden)libRefresh();
+    },function(e){setTip("보관함에 저장하지 못했습니다. "+libError(e));})
+    .then(function(){libBusy=false;$("libSave").disabled=false;});
+}
+var libSongs=[];
+function libRender(){
+  var q=$("libQ").value.trim().toLowerCase(),ul=$("libList");ul.textContent="";
+  var rows=libSongs.filter(function(x){return !q||String(x.title||"").toLowerCase().indexOf(q)>=0;});
+  rows.forEach(function(x){
+    var li=el("li"),b=el("button","open");b.type="button";
+    b.appendChild(el("b",null,x.title||"제목 없음"));
+    var dt=new Date(x.updated_at),when=isNaN(dt)?"":(dt.getMonth()+1)+"/"+dt.getDate()+" 저장";
+    b.appendChild(el("span",null,[x.song_key,x.bpm?("BPM "+x.bpm):"",when].filter(Boolean).join(" · ")));
+    if(docs.some(function(d){return d.dbId===x.id;}))b.setAttribute("aria-current","true");
+    b.addEventListener("click",function(){libLoad(x.id);});
+    var del=el("button","tb","삭제");del.type="button";
+    del.addEventListener("click",function(){
+      if(del.dataset.arm!=="1"){del.dataset.arm="1";del.textContent="한 번 더";setTimeout(function(){del.dataset.arm="";del.textContent="삭제";},3000);return;}
+      del.disabled=true;
+      api({action:"delete",id:x.id}).then(function(){
+        docs.forEach(function(d){if(d.dbId===x.id){d.dbId=null;d.savedSig=null;}});
+        $("libMsg").textContent="'"+(x.title||"제목 없음")+"'을 보관함에서 지웠습니다.";libRefresh();
+      },function(e){del.disabled=false;$("libMsg").textContent=libError(e);});
+    });
+    li.appendChild(b);li.appendChild(del);ul.appendChild(li);
+  });
+  if(!libSongs.length)$("libMsg").textContent="보관함이 비어 있습니다. 작업한 곡은 보관함에 저장을 누르거나 JPG·PDF로 저장할 때 함께 남습니다.";
+  else if(!rows.length)$("libMsg").textContent="찾는 제목이 없습니다.";
+  else $("libMsg").textContent=libSongs.length+"곡이 있습니다. 누르면 엽니다.";
+}
+function libRefresh(){
+  $("libMsg").textContent="불러오는 중입니다.";
+  return api({action:"list"}).then(function(j){libSongs=j.songs||[];libRender();},function(e){$("libMsg").textContent=libError(e);});
+}
+function libLoad(id){
+  for(var i=0;i<docs.length;i++)if(docs[i].dbId===id){showDoc(i);$("lib").hidden=true;setStep(3);return;}
+  $("libMsg").textContent="여는 중입니다.";
+  api({action:"load",id:id}).then(function(j){
+    var bin=atob(j.image),u=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
+    return readImage(new Blob([u],{type:"image/jpeg"})).then(function(c){
+      if(docs.length===1&&docs[0].example){docs=[];cur=-1;}
+      openDoc(c,j.song.title,false);
+      var o=j.song.state||{};
+      S.pad=o.pad;S.bpm=o.bpm||"";S.title=o.title||j.song.title||"";S.key=o.key||"";S.toKey=o.toKey||"";S.fscale=o.fscale||1;
+      S.form=o.form||[];S.secs=o.secs||{};S.items=o.items||[];
+      S.items.forEach(function(it){if(it.id>=nextId)nextId=it.id+1;});
+      var d=docs[cur];d.dbId=j.song.id;d.analyzed=true;d.savedSig=snapshot();saveDoc(d);
+      var n=cur;cur=-1;showDoc(n);setStep(3);$("lib").hidden=true;
+      ensureFonts(S.title+JSON.stringify(S.form));
+      $("anStatus").textContent="보관함에서 '"+(S.title||"제목 없음")+"'을 열었습니다. 반복이나 송폼을 고친 뒤 다시 저장하세요.";
+    });
+  }).catch(function(e){$("libMsg").textContent=(e&&e.code)?libError(e):"악보 이미지를 열지 못했습니다.";});
+}
+if(STANDALONE){
+  $("libSave").hidden=false;$("libOpen").hidden=false;
+  $("libSave").addEventListener("click",function(){libSaveAll(false);});
+  $("libOpen").addEventListener("click",function(){
+    var L=$("lib");L.hidden=!L.hidden;if(!L.hidden){$("libQ").value="";libRefresh();}
+  });
+  $("libClose").addEventListener("click",function(){$("lib").hidden=true;});
+  $("libQ").addEventListener("input",libRender);
+  window.addEventListener("beforeunload",function(e){
+    if(docs.some(isDirty)){e.preventDefault();e.returnValue="";}
+  });
 }
 /* 분석 통로: Claude 안에서는 플랫폼 기능, 밖에서는 직접 요청. maxSide는 보내기 전 줄일 긴 변 크기 */
 function engine(){
@@ -1608,7 +1736,7 @@ function nativeSave(blob,name){
   setTimeout(function(){URL.revokeObjectURL(u);},5000);setTip("저장했습니다: "+name);
 }
 function deliver(blob,name,canShow){
-  if(STANDALONE){nativeSave(blob,name);return;}
+  if(STANDALONE){nativeSave(blob,name);libSaveAll(true);return;}
   function fallback(){
     if(!canShow){setTip("이 화면에서는 PDF 저장이 안 됩니다. JPG로 저장해 주세요.");return;}
     $("resultImg").src=URL.createObjectURL(blob);$("result").hidden=false;
