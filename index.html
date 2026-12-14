@@ -198,6 +198,10 @@ button{cursor:pointer}
       <span id="repBtns" class="row" role="group" aria-label="반복 횟수">
         <button class="tb" data-rep="1">1회</button><button class="tb" data-rep="2">x2</button><button class="tb" data-rep="3">x3</button><button class="tb" data-rep="4">x4</button><button class="tb" data-rep="inf">반복(계속)</button>
       </span>
+      <span class="lab">절</span>
+      <span id="verseBtns" class="row" role="group" aria-label="몇 절">
+        <button class="tb" data-verse="0">없음</button><button class="tb" data-verse="1">1</button><button class="tb" data-verse="2">2</button><button class="tb" data-verse="3">3</button><button class="tb" data-verse="4">4</button>
+      </span>
       <label class="row" style="gap:4px"><span class="lab">마디 수</span><input class="inp w-s" type="number" id="entBars" min="0" max="64" inputmode="numeric"></label>
       <label class="row" style="gap:4px"><span class="lab">추가 마디 +</span><input class="inp w-s" type="number" id="entExtra" min="0" max="8" inputmode="numeric"></label>
     </div>
@@ -207,6 +211,7 @@ button{cursor:pointer}
     <div class="row">
       <span id="stickers" class="row" role="group" aria-label="세션 스티커 고르기"></span>
       <input class="inp w-m" type="text" id="stkCustom" placeholder="직접 입력" aria-label="스티커 직접 입력" autocomplete="off">
+      <button class="tb" id="arrowBtn" aria-pressed="false">화살표</button>
     </div>
   </div>
 
@@ -317,7 +322,7 @@ var TIPS={
   sticker:"스티커를 고르고 송폼의 구간을 누르면 그 아래에 붙습니다. 악보를 누르면 가장 가까운 마디 머리에, 오선 위쪽이나 아래쪽 줄에 맞춰 붙습니다.",
   note:"내용을 적고 넣을 자리를 누르세요.",
   white:"가릴 부분을 끌어서 흰색으로 덮습니다.",
-  paint:"색을 고르고 마디를 누르면 그 마디가 칠해집니다. 같은 색으로 한 번 더 누르면 지워지고, 옆으로 끌면 여러 마디가 한꺼번에 칠해집니다. 자동은 그 구간 라벨 색을 따릅니다.",
+  paint:"색을 고르고 마디를 누르면 오선이 칠해집니다. 같은 마디를 다른 색으로 누르면 가사 줄에, 세 번째 색은 오선 아래쪽 반에 겹쳐 칠해집니다(3겹까지). 같은 색으로 한 번 더 누르면 그 겹만 지워지고, 옆으로 끌면 여러 마디가 한꺼번에 칠해집니다.",
   erase:"지울 것을 누르면 바로 지워집니다. 송폼의 구간을 누르면 그 구간에 붙은 스티커가 모두 떨어집니다. 지우개를 다시 누르면 꺼집니다.",
   out:"악보나 리드시트를 고르고 저장하세요. 리드시트는 송폼 순서대로 코드와 가사를 펼친 것이고, 키를 바꿀 수 있습니다."
 };
@@ -326,7 +331,7 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 var cv=$("cv"),ctx=cv.getContext("2d"),leadCv=$("lead");
 var base=null,W=1240,imgH=1500,systems=[];
 var S={pad:0,bpm:"",title:"",key:"",fscale:1,items:[],form:[],secs:{}};
-var step=1,sub1="label",sub5="note",moveOn=false,curLabel="V",paintColor="auto",paintOn=false,curSticker="band in";
+var arrowOn=false,step=1,sub1="label",sub5="note",moveOn=false,curLabel="V",paintColor="auto",paintOn=false,curSticker="band in";
 var selId=null,selEntry=-1,drag=null,undoStack=[],nextId=1,rafPending=false,abortCtl=null,exportKind="sheet",secSig="",leadPages=[];
 /* 여러 곡: 화면에 올라온 곡의 상태는 위 변수들에 있고, 나머지 곡은 docs에 보관한다 */
 var docs=[],cur=-1,scope="one",stopAll=false,eraseOn=false;
@@ -500,11 +505,20 @@ function draw(g,forExport){
       var run=null,flush=function(){
         if(!run)return;
         g.globalCompositeOperation="multiply";g.fillStyle=PASTEL[run.k]||PASTEL.orange;
-        roundRect(g,run.x,run.y+S.pad,run.w,run.h,run.h/2);g.fill();g.globalCompositeOperation="source-over";run=null;
+        roundRect(g,run.x,run.y+S.pad,run.w,run.h,Math.min(run.h/2,W*0.02));g.fill();g.globalCompositeOperation="source-over";run=null;
       };
-      S.items.filter(function(c){return c.type==="hl"&&c.bar;}).sort(function(a,b){return a.si-b.si||a.x-b.x;}).forEach(function(c){
+      var bars=S.items.filter(function(c){return c.type==="hl"&&c.bar;}),cells={};
+      bars.forEach(function(c){var key=c.si+":"+Math.round(c.x);(cells[key]=cells[key]||[]).push(c);});
+      Object.keys(cells).forEach(function(key){
+        var L=cells[key],lays=L.map(function(c){return c.lay||0;}),split=lays.indexOf(2)>=0&&lays.indexOf(0)>=0;
+        L.forEach(function(c){
+          var lay=c.lay||0;if(lay===2&&!split)lay=0;
+          var gm=layerGeom(c.si,lay,split);if(gm){c.y=gm.y;c.h=gm.h;}
+        });
+      });
+      bars.sort(function(a,b){return a.si-b.si||(a.lay||0)-(b.lay||0)||a.x-b.x;}).forEach(function(c){
         var k=colorKey(c);c._bb={x:c.x,y:c.y+S.pad,w:c.w,h:c.h};
-        if(run&&run.si===c.si&&run.k===k&&Math.abs(c.y-run.y)<2&&Math.abs(c.x-(run.x+run.w))<4)run.w=c.x+c.w-run.x;
+        if(run&&run.si===c.si&&run.k===k&&Math.abs(c.y-run.y)<2&&Math.abs(c.h-run.h)<2&&Math.abs(c.x-(run.x+run.w))<4)run.w=c.x+c.w-run.x;
         else{flush();run={si:c.si,k:k,x:c.x,y:c.y,w:c.w,h:c.h};}
       });
       flush();
@@ -546,6 +560,16 @@ function draw(g,forExport){
           g.fillRect(it.x-pd,y-pd*0.4,tw+pd*2,sz*1.12+pd*0.6);g.strokeRect(it.x-pd,y-pd*0.4,tw+pd*2,sz*1.12+pd*0.6);
         }
         g.fillStyle=col;g.fillText(txt,it.x,y);
+        if(it.arrow){
+          /* 글자에서 화살 끝까지 선을 긋고 끝에 촉을 단다 */
+          var axp=it.arrow.x,ayp=it.arrow.y+S.pad,sx=it.x+tw/2,sy=ayp<y?y:y+sz*1.12,hd=Math.max(8,sz*0.42);
+          var ang=Math.atan2(ayp-sy,axp-sx);
+          g.save();g.strokeStyle=col;g.fillStyle=col;g.lineWidth=Math.max(2.5,sz*0.1);g.lineCap="round";
+          g.beginPath();g.moveTo(sx,sy);g.lineTo(axp-Math.cos(ang)*hd*0.6,ayp-Math.sin(ang)*hd*0.6);g.stroke();
+          g.beginPath();g.moveTo(axp,ayp);
+          g.lineTo(axp-hd*Math.cos(ang-0.45),ayp-hd*Math.sin(ang-0.45));g.lineTo(axp-hd*Math.cos(ang+0.45),ayp-hd*Math.sin(ang+0.45));
+          g.closePath();g.fill();g.restore();
+        }
         it._bb={x:it.x,y:y,w:tw,h:sz*1.12};
       }
     });
@@ -690,14 +714,56 @@ function measureEdges(s){
   e.push(s.right);return e;
 }
 function measureIndex(e,x){for(var i=0;i<e.length-1;i++)if(x<e[i+1])return i;return e.length-2;}
-/* a번째부터 b번째 마디까지 칠한다. toggle이면 이미 같은 색으로 칠해진 마디는 지운다 */
-function paintMeasures(si,a,b,color,toggle){
+/* 가사 줄의 높이: 오선 아래에서 다음 단의 코드 줄 전까지, 글자가 있는 가로줄 묶음을 찾는다 */
+function lyricBand(si){
+  var s=systems[si];if(!s)return null;
+  if(s._lb)return s._lb;
+  var sh=s.bottom-s.top,nx=systems[si+1];
+  var y0=Math.round(s.bottom+sh*0.25),y1=Math.round(Math.min(imgH,nx?nx.top-sh*1.2:s.bottom+sh*5));
+  var fb={y:s.bottom+sh*0.55,h:sh*1.1},x0=Math.round(s.left),ww=Math.round(s.right-s.left);
+  if(!base||y1-y0<sh*0.5||ww<10){s._lb=fb;return fb;}
+  var d;try{d=base.getContext("2d",{willReadFrequently:true}).getImageData(x0,y0,ww,y1-y0).data;}catch(e){s._lb=fb;return fb;}
+  var rows=[],n=y1-y0;
+  for(var y=0;y<n;y++){var c=0;for(var i=0;i<ww;i+=2){var q=(y*ww+i)*4;if((d[q]*3+d[q+1]*6+d[q+2])/10<150)c++;}rows.push(c/(ww/2)>0.012);}
+  var cl=[],st=-1,gap=0,tol=Math.max(2,sh*0.18);
+  for(var y2=0;y2<=n;y2++){
+    if(y2<n&&rows[y2]){if(st<0)st=y2;gap=0;}
+    else if(st>=0){gap++;if(gap>tol||y2===n){cl.push([st,y2-gap]);st=-1;gap=0;}}
+  }
+  cl=cl.filter(function(c){return c[1]-c[0]>=sh*0.3;});
+  if(!cl.length){s._lb=fb;return fb;}
+  var top=y0+cl[0][0],bot=y0+cl[cl.length-1][1],pd=sh*0.16;
+  s._lb={y:top-pd,h:bot-top+pd*2};return s._lb;
+}
+/* 한 마디 칸의 형광 띠 자리. lay 0=오선, 1=가사, 2=오선 아래쪽 반(이때 0은 위쪽 반) */
+function layerGeom(si,lay,split){
+  var s=systems[si];if(!s)return null;
+  var sh=s.bottom-s.top,t=s.top-sh*0.3,b=s.bottom+sh*0.3,m=(s.top+s.bottom)/2;
+  if(lay===1)return lyricBand(si);
+  if(lay===2)return {y:m,h:b-m};
+  return split?{y:t,h:m-t}:{y:t,h:b-t};
+}
+function cellItems(si,x0){return S.items.filter(function(it){return it.type==="hl"&&it.bar&&it.si===si&&Math.abs(it.x-x0)<3;});}
+/* a번째부터 b번째 마디까지 칠한다.
+   stack이면 사용자가 칠한 것: 같은 색이 이미 있으면 (toggle일 때) 지우고, 다른 색이면 다음 겹에 얹는다.
+   겹 순서는 오선 → 가사 → 오선 위아래 나눔, 한 마디에 3겹까지. 셋 다 차면 마지막 겹 색을 바꾼다.
+   stack이 아니면(분석이 칠할 때) 오선 겹 색만 바꾼다 */
+function paintMeasures(si,a,b,color,toggle,stack){
   var s=systems[si];if(!s)return;
   var sh=s.bottom-s.top,e=measureEdges(s);
   for(var i=Math.max(0,Math.min(a,b));i<=Math.min(e.length-2,Math.max(a,b));i++)(function(x0,x1){
-    var ex=null;S.items.forEach(function(it){if(it.type==="hl"&&it.bar&&it.si===si&&Math.abs(it.x-x0)<3)ex=it;});
-    if(ex){if(toggle&&ex.color===color)S.items=S.items.filter(function(x){return x!==ex;});else ex.color=color;}
-    else S.items.push({id:nextId++,type:"hl",bar:true,si:si,x:x0,y:s.top-sh*0.3,w:x1-x0,h:sh*1.6,color:color});
+    var L=cellItems(si,x0),add=function(lay){S.items.push({id:nextId++,type:"hl",bar:true,lay:lay,si:si,x:x0,y:s.top-sh*0.3,w:x1-x0,h:sh*1.6,color:color});};
+    if(!stack){
+      var ex=L.filter(function(it){return !it.lay;})[0];
+      if(ex){if(toggle&&ex.color===color)S.items=S.items.filter(function(x){return x!==ex;});else ex.color=color;}
+      else if(!L.length)add(0);
+      return;
+    }
+    var same=L.filter(function(it){return it.color===color;})[0];
+    if(same){if(toggle)S.items=S.items.filter(function(x){return x!==same;});return;}
+    var used=L.map(function(it){return it.lay||0;});
+    for(var k=0;k<3;k++)if(used.indexOf(k)<0){add(k);return;}
+    L.sort(function(p,q){return (p.lay||0)-(q.lay||0);})[L.length-1].color=color;
   })(e[i],e[i+1]);
 }
 function nearest(xs,x){var b=x,bd=1e9;xs.forEach(function(v){var dd=Math.abs(v-x);if(dd<bd){bd=dd;b=v;}});return b;}
@@ -881,7 +947,7 @@ function endDrag(e,cancelled){
   else if(d.mode==="paint"){
     if(!cancelled){
       var i1=measureIndex(measureEdges(systems[d.si]),pt(e).x);
-      pushUndo();paintMeasures(d.si,d.i0,i1,paintColor,d.i0===i1);selId=null;
+      pushUndo();paintMeasures(d.si,d.i0,i1,paintColor,d.i0===i1,true);selId=null;
     }
   }
   else if(d.mode==="tap"&&!cancelled){
@@ -948,6 +1014,17 @@ function tapAt(p){
    <, >는 한 마디 너비로, x는 가장 가까운 세로줄 위에 놓인다. 단을 못 찾은 악보에서만 누른 자리에 붙는다 */
 function placeSticker(p,st){
   var s=systemNear(p.y),y=p.y-S.pad,sz=W*0.024,it;
+  /* 화살표: 누른 자리가 화살 끝이 되고(마디에 맞추지 않음), 글자는 그 위(또는 아래)의 빈 줄에 놓인다 */
+  if(arrowOn&&s&&st!=="<"&&st!==">"&&st!=="x"){
+    var ash=s.bottom-s.top,up=y<s.bottom+ash*0.3;
+    ctx.font=fnt(sz);
+    var atw=ctx.measureText(st).width,ax=p.x-atw/2,ah=sz*1.1,gapA=sz*0.9;
+    var ay=quietLane(s,ax,atw,ah,up);
+    if(up&&ay+ah>y-gapA)ay=y-gapA-ah;
+    if(!up&&ay<y+gapA)ay=y+gapA;
+    it={type:"note",x:ax,y:ay,text:st,color:"auto",s:1,arrow:{x:p.x,y:y}};
+    ensureFonts(st);it.id=nextId++;S.items.push(it);selId=it.id;return;
+  }
   if(!s){
     if(st==="<"||st===">"){var w0=W*0.2,h0=W*0.036;it={type:"hair",dir:st,x:p.x-w0/2,y:y-h0/2,w:w0,h:h0,color:"auto"};}
     else if(st==="x"){var z0=W*0.045;it={type:"xm",x:p.x-z0/2,y:y-z0/2,w:z0,h:z0,color:"auto"};}
@@ -1055,7 +1132,20 @@ function refreshFormBtns(){
   var box=$("formBtns");box.textContent="";
   formButtons().forEach(function(d){
     var b=el("button","chip",d.text);b.type="button";b.style.color=C[kindColor(d.key)];
-    b.addEventListener("click",function(){pushUndo();S.form.push(newEntry(d.key,d.verse,false));selEntry=S.form.length-1;refreshEntries();render();});
+    b.addEventListener("click",function(){
+      pushUndo();
+      var ent=newEntry(d.key,d.verse,false);
+      /* V는 누를 때마다 절이 붙는다: 두 번째 V부터 V1, V2, V3… (분석이 절을 못 읽었어도) */
+      if(!d.verse&&kindOf(d.key)==="V"&&!/\d$/.test(d.key)){
+        var same=S.form.filter(function(x){return !x.custom&&x.key===d.key;});
+        if(same.length){
+          same.forEach(function(x,j){if(!x.verse)x.verse=j+1;});
+          ent.verse=Math.max.apply(null,same.map(function(x){return x.verse;}))+1;
+          var sc=sec(d.key);if(sc.verses<ent.verse)sc.verses=ent.verse;
+        }
+      }
+      S.form.push(ent);selEntry=S.form.length-1;refreshAll(false);
+    });
     box.appendChild(b);
   });
 }
@@ -1064,6 +1154,10 @@ function addCustomEntry(){
   pushUndo();S.form.push(newEntry(t,0,true));selEntry=S.form.length-1;$("formCustom").value="";ensureFonts(t);refreshEntries();render();
 }
 $("formAdd").addEventListener("click",addCustomEntry);
+$("arrowBtn").addEventListener("click",function(){
+  arrowOn=!arrowOn;this.setAttribute("aria-pressed",String(arrowOn));
+  setTip(arrowOn?"화살표 켜짐: 악보에서 정확히 가리킬 자리(음표, 박자)를 누르세요. 그 자리에 화살 끝이 오고 글자는 위쪽 빈 줄에 붙습니다.":TIPS.sticker);
+});
 $("formCustom").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addCustomEntry();}});
 
 /* 2~4단계 공통: 입력한 송폼 */
@@ -1087,6 +1181,8 @@ function refreshEntries(){
   $("entLeft").disabled=!has||selEntry===0;$("entRight").disabled=!has||selEntry===S.form.length-1;$("entDel").disabled=!has;
   press(document.querySelectorAll("#repBtns [data-rep]"),function(b){return has&&String(e.rep)===b.dataset.rep;});
   Array.prototype.forEach.call(document.querySelectorAll("#repBtns [data-rep]"),function(b){b.disabled=!has;});
+  var vOk=has&&!e.custom&&!isInst(e.key);
+  Array.prototype.forEach.call(document.querySelectorAll("#verseBtns [data-verse]"),function(b){b.disabled=!vOk;b.setAttribute("aria-pressed",String(vOk&&String(e.verse||0)===b.dataset.verse));});
   $("entBars").disabled=!has||e.custom||!isInst(e.key);$("entBars").value=has&&e.bars?e.bars:"";
   $("entExtra").disabled=!has||e.custom;$("entExtra").value=has&&e.extra?e.extra:"";
   press(document.querySelectorAll("#stickers .chip"),function(b){return b.textContent===curSticker&&!$("stkCustom").value.trim();});
@@ -1096,6 +1192,14 @@ function moveEntry(d){
   pushUndo();var t=S.form[i];S.form[i]=S.form[j];S.form[j]=t;selEntry=j;refreshEntries();render();
 }
 $("entLeft").addEventListener("click",function(){moveEntry(-1);});
+Array.prototype.forEach.call(document.querySelectorAll("#verseBtns [data-verse]"),function(b){
+  b.addEventListener("click",function(){
+    var e=S.form[selEntry];if(!e||e.custom||isInst(e.key))return;
+    pushUndo();e.verse=Number(b.dataset.verse);
+    if(e.verse){var sc=sec(e.key);if(sc.verses<e.verse)sc.verses=e.verse;}
+    refreshAll(false);
+  });
+});
 $("entRight").addEventListener("click",function(){moveEntry(1);});
 $("entDel").addEventListener("click",function(){
   if(selEntry<0)return;pushUndo();S.form.splice(selEntry,1);if(selEntry>=S.form.length)selEntry=S.form.length-1;refreshEntries();render();
