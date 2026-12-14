@@ -30,12 +30,13 @@ Deno.serve(async (req) => {
   const KEY = Deno.env.get("ANTHROPIC_API_KEY"), PASS = Deno.env.get("TEAM_PASS");
   if (!KEY || !PASS) return out(500, { error: "not_configured" });
 
-  let body: { pass?: unknown; prompt?: unknown; images?: unknown };
+  let body: { pass?: unknown; check?: unknown; prompt?: unknown; images?: unknown };
   try { body = await req.json(); } catch { return out(400, { error: "bad_request" }); }
   if (typeof body.pass !== "string" || !same(body.pass, PASS)) {
     await new Promise((r) => setTimeout(r, 1500)); // 암호 맞히기를 느리게
     return out(401, { error: "bad_pass" });
   }
+  if (body.check === true) return out(200, { ok: true }); // 입장 화면의 암호 확인만
   const prompt = body.prompt, images = body.images;
   if (typeof prompt !== "string" || prompt.length > MAX_PROMPT) return out(400, { error: "bad_request" });
   if (!Array.isArray(images) || images.length < 1 || images.length > MAX_IMAGES ||

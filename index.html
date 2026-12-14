@@ -27,6 +27,15 @@ button{cursor:pointer}
 </style>
 </head>
 <body>
+<div id="gate" hidden>
+  <form class="gate-card" id="gateForm" autocomplete="off">
+    <h2>콘티 악보 편집기</h2>
+    <p>팀 암호를 넣으세요.</p>
+    <input id="gatePass" type="password" inputmode="numeric" autocomplete="off" aria-label="팀 암호" placeholder="••••">
+    <button class="tb strong" type="submit" id="gateGo">들어가기</button>
+    <p class="status" id="gateMsg" aria-live="polite">한 번 들어가면 이 기기에서는 다시 묻지 않습니다.</p>
+  </form>
+</div>
 <main>
 
 <style>
@@ -50,11 +59,13 @@ button{cursor:pointer}
 .filebtn input{position:absolute;opacity:0;width:1px;height:1px}
 .filebtn:focus-within{outline:2px solid var(--ink);outline-offset:2px}
 .status{font-size:13px;color:var(--muted);margin:0;flex:1 1 220px}
-.keybox{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.keybox[hidden]{display:none}
-.keybox label{font-weight:600;font-size:13px}
-.keybox .inp{flex:1 1 220px;min-width:0}
-.keybox .status{flex-basis:100%}
+#gate{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:20px}
+#gate[hidden]{display:none}
+.gate-card{width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px;padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);text-align:center}
+.gate-card h2{margin:0;font:400 26px var(--f-display)}
+.gate-card p{margin:0}
+.gate-card input{font:600 28px var(--f-body);letter-spacing:.4em;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.gate-card .status{flex:none}
 .songs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .songchip{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 11px;font-weight:500;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:34px}
 .songchip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -77,15 +88,7 @@ button{cursor:pointer}
     <button class="tb strong" id="analyze">이 곡 분석</button>
     <button class="tb strong" id="analyzeAll" hidden>전체 분석</button>
     <button class="tb" id="stopAn" hidden>분석 중지</button>
-    <button class="tb" id="keyBtn" hidden>팀 암호</button>
     <p class="status" id="anStatus" aria-live="polite">분석을 누르면 구간, 코드, 가사, 절 수, BPM을 악보에서 읽어 옵니다. 틀린 곳은 아래에서 고칠 수 있습니다.</p>
-    <div class="keybox" id="keyBox" hidden>
-      <label for="apiKey">팀 암호</label>
-      <input class="inp" id="apiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="팀에서 받은 암호">
-      <button class="tb strong" id="keySave">저장</button>
-      <button class="tb" id="keyClear" hidden>지우기</button>
-      <p class="status">팀 암호는 이 기기의 이 브라우저에만 저장됩니다. 공용 기기에서는 다 쓴 뒤 지우기를 누르세요.</p>
-    </div>
 </section>
 
 <style>
@@ -1281,28 +1284,30 @@ var STANDALONE=!(window.claude&&typeof window.claude.use==="function");
 var KEY_NAME="conti.teamPass",SERVER="https://hltgpfjqdtvmmitococf.supabase.co/functions/v1/conti-analyze",memKey="";
 function getKey(){try{return localStorage.getItem(KEY_NAME)||memKey;}catch(e){return memKey;}}
 function setKey(v){memKey=v;try{if(v)localStorage.setItem(KEY_NAME,v);else localStorage.removeItem(KEY_NAME);}catch(e){}}
-function canAnalyze(){return !STANDALONE||!!getKey();}
-function howto(){return canAnalyze()?"분석을 누르거나 1번에서 구간을 직접 붙이세요.":"1번에서 구간을 직접 붙이세요.";}
-function showKeyBox(open){
-  $("keyBox").hidden=!open;$("keyClear").hidden=!getKey();
-  if(open){$("apiKey").value="";$("apiKey").focus();}
-}
-function keyHint(){
-  $("anStatus").textContent=getKey()?"분석을 누르면 구간, 코드, 가사, 절 수, BPM을 악보에서 읽어 옵니다. 틀린 곳은 아래에서 고칠 수 있습니다.":
-    "자동 분석은 팀 암호를 넣어야 쓸 수 있습니다. 암호가 없어도 1번에서 구간을 직접 붙이면 나머지는 다 됩니다.";
+function canAnalyze(){return true;}
+function howto(){return "분석을 누르거나 1번에서 구간을 직접 붙이세요.";}
+/* 입장 화면: 웹 주소에서는 처음 한 번 팀 암호를 확인하고, 맞으면 이 기기에 기억한다 */
+function showGate(msg){
+  $("gate").hidden=false;$("gatePass").value="";
+  if(msg)$("gateMsg").textContent=msg;
+  setTimeout(function(){$("gatePass").focus();},50);
 }
 if(STANDALONE){
-  $("keyBtn").hidden=false;
   $("lead-in").textContent="악보를 여러 장 올려 곡마다 1번부터 6번까지 차례로 누르면 콘티 악보와 리드시트가 나옵니다. 악보는 어디에도 저장되지 않고, 분석을 누를 때만 악보 이미지가 팀 분석 서버를 거쳐 Anthropic(Claude를 만든 회사)으로 전송됩니다. 페이지를 닫으면 작업이 사라지니 끝낼 때마다 저장하세요.";
-  keyHint();
-  $("keyBtn").addEventListener("click",function(){showKeyBox($("keyBox").hidden);});
-  $("keySave").addEventListener("click",function(){
-    var v=$("apiKey").value.trim();
-    if(!v){$("anStatus").textContent="팀 암호를 입력하세요.";return;}
-    setKey(v);showKeyBox(false);$("anStatus").textContent="팀 암호를 저장했습니다. 악보를 불러와 분석을 누르세요.";
+  if(!getKey())showGate();
+  $("gateForm").addEventListener("submit",function(e){
+    e.preventDefault();
+    var v=$("gatePass").value.trim(),go=$("gateGo");
+    if(!v){$("gateMsg").textContent="암호를 넣으세요.";return;}
+    go.disabled=true;$("gateMsg").textContent="확인하는 중입니다.";
+    fetch(SERVER,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({pass:v,check:true})})
+      .then(function(r){return r.json().catch(function(){return null;}).then(function(j){
+        if(r.ok&&j&&j.ok){setKey(v);$("gate").hidden=true;$("gateMsg").textContent="한 번 들어가면 이 기기에서는 다시 묻지 않습니다.";return;}
+        $("gateMsg").textContent=r.status===401?"암호가 맞지 않습니다.":"지금은 확인할 수 없습니다. 잠시 뒤 다시 눌러 주세요.";
+        $("gatePass").value="";$("gatePass").focus();
+      });},function(){$("gateMsg").textContent="서버에 닿지 못했습니다. 인터넷 연결을 확인해 주세요.";})
+      .then(function(){go.disabled=false;});
   });
-  $("apiKey").addEventListener("keydown",function(e){if(e.key==="Enter")$("keySave").click();});
-  $("keyClear").addEventListener("click",function(){setKey("");showKeyBox(false);keyHint();});
 }
 function blobB64(b){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(",")[1]);};r.onerror=function(){rej({code:"network"});};r.readAsDataURL(b);});}
 /* 분석 서버에 악보 조각과 지시문을 보내고, 답에서 JSON 객체만 떼어 돌려준다 */
@@ -1453,10 +1458,9 @@ function analyzeDoc(d){
 }
 function analysisError(e){
   var c=e&&e.code;
-  if(c==="no_key"||c==="bad_pass")showKeyBox(true);
+  if(c==="no_key"||c==="bad_pass"){setKey("");showGate("팀 암호가 바뀌었습니다. 새 암호를 넣으세요.");}
   return c==="cancelled"?"분석을 멈췄습니다.":
-    c==="no_key"?"팀 암호를 먼저 넣으세요. 암호가 없으면 1번에서 구간을 직접 붙이면 됩니다.":
-    c==="bad_pass"?"팀 암호가 맞지 않습니다. 다시 넣으세요.":
+    c==="no_key"||c==="bad_pass"?"팀 암호를 다시 넣은 뒤 분석을 눌러 주세요.":
     c==="no_credit"?"이번 달 분석 한도를 다 썼습니다. 관리자에게 알려 주세요.":
     c==="server_key"||c==="not_configured"||c==="bad_model"?"분석 서버 설정에 문제가 있습니다. 관리자에게 알려 주세요.":
     c==="network"?"분석 서버에 닿지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.":
