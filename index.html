@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>콘티 악보 편집기</title>
+<title>송폼에디터</title>
 <meta name="robots" content="noindex">
 <meta name="claude:search" content="찬양팀 콘티 악보를 만드는 편집 도구. 악보 이미지를 불러와 구간을 나누고, 버튼으로 송폼 순서를 누르고, 반복 횟수와 마디 수, 세션 스티커, 메모를 얹어 악보나 리드시트를 JPG와 PDF로 내보낸다. AI 분석으로 구간, 코드, 가사, 절 수를 읽어 오고 리드시트는 다른 키로 조옮김할 수 있다. 흰 종이 위 오선보와 굵은 색 글자가 보이는 단계별 작업 도구다. 송폼 표기기, 악보 주석 도구, worship setlist chart annotator.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
@@ -29,7 +29,7 @@ button{cursor:pointer}
 <body>
 <div id="gate" hidden>
   <form class="gate-card" id="gateForm" autocomplete="off">
-    <h2>콘티 악보 편집기</h2>
+    <h2>송폼에디터</h2>
     <p>팀 암호를 넣으세요.</p>
     <input id="gatePass" type="password" inputmode="numeric" autocomplete="off" aria-label="팀 암호" placeholder="••••">
     <button class="tb strong" type="submit" id="gateGo">들어가기</button>
@@ -43,7 +43,7 @@ button{cursor:pointer}
 .top p{margin:4px 0 0;color:var(--muted);font-size:13px}
 </style>
 <header class="top">
-  <h1>콘티 악보 편집기</h1>
+  <h1>송폼에디터</h1>
   <p id="lead-in">악보를 여러 장 올려 곡마다 1번부터 6번까지 차례로 누르면 콘티 악보와 리드시트가 나옵니다. 악보는 저장되지 않습니다. 분석을 누를 때만 악보 이미지가 Claude로 전송됩니다.</p>
 </header>
 
