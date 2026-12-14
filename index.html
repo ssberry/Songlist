@@ -650,41 +650,65 @@ function detectSystems(src){
     else{flush();grp=[lines[j]];}
   }
   flush();
+  /* 오선 위아래 끝 다듬기: 음표 머리가 한 줄로 늘어선 가로줄(예: 오선 바로 아래 낮은 음들)이 오선 줄로 잘못 묶이는 일이 있다.
+     단 안에서 가장 진한 가로줄을 기준으로, 그만큼 진한 줄만 오선 줄로 본다 */
+  out.forEach(function(sy){
+    var fr=[],m=0,x0=Math.max(0,sy.left),x1=Math.min(w-1,sy.right),nn=Math.max(1,Math.floor((x1-x0)/2));
+    for(var y=sy.top;y<=sy.bottom;y++){
+      var c=0;for(var x=x0;x<x1;x+=2){var p=(y*w+x)*4;if((d[p]*3+d[p+1]*6+d[p+2])/10<165)c++;}
+      fr.push(c/nn);if(c/nn>m)m=c/nn;
+    }
+    var a=0,b=fr.length-1;
+    while(a<b&&fr[a]<m*0.8)a++;
+    while(b>a&&fr[b]<m*0.8)b--;
+    if(b-a>=(sy.bottom-sy.top)*0.6){sy.bottom=sy.top+b;sy.top=sy.top+a;}
+  });
   out.forEach(function(sy){sy.bars=findBars(d,w,sy);});
   return out;
 }
 /* 세로줄 찾기: 오선 맨 윗줄부터 맨 아랫줄까지 끊기지 않고 어두운 세로 칸 */
 function findBars(d,w,sy){
   var H=sy.bottom-sy.top+1,need=Math.ceil(H*0.96),cols=[],groups=[],g=Math.max(3,Math.round(H*0.1));
+  var stat={};
   for(var x=sy.left;x<=sy.right;x++){
     var c=0;
     for(var y=sy.top;y<=sy.bottom;y++){var p=(y*w+x)*4;if((d[p]*3+d[p+1]*6+d[p+2])/10<185)c++;}
     if(c<need)continue;
     /* 세로줄은 오선 밖으로 나가지 않는다: 위아래 바로 바깥이 밝아야 한다 (기둥이 긴 음표를 걸러 낸다) */
-    var pu=((sy.top-g)*w+x)*4,pd=((sy.bottom+g)*w+x)*4;
-    if(sy.top-g>=0&&(d[pu]*3+d[pu+1]*6+d[pu+2])/10<185)continue;
-    if((sy.bottom+g)*w*4<d.length&&(d[pd]*3+d[pd+1]*6+d[pd+2])/10<185)continue;
-    cols.push(x);
+    var pu=((sy.top-g)*w+x)*4,pd=((sy.bottom+g)*w+x)*4,outside=false;
+    if(sy.top-g>=0&&(d[pu]*3+d[pu+1]*6+d[pu+2])/10<185)outside=true;
+    if((sy.bottom+g)*w*4<d.length&&(d[pd]*3+d[pd+1]*6+d[pd+2])/10<185)outside=true;
+    stat[x]=outside?2:1;
   }
+  /* 굵은 기둥은 한 칸만 밖으로 나가 보일 수 있다: 밖으로 나간 칸과 붙어 있는 칸도 기둥이다 */
+  for(var xx in stat){
+    var xi=Number(xx);
+    if(stat[xi]===1&&stat[xi-1]!==2&&stat[xi+1]!==2&&!(stat[xi-1]===1&&stat[xi-2]===2)&&!(stat[xi+1]===1&&stat[xi+2]===2))cols.push(xi);
+  }
+  cols.sort(function(a,b){return a-b;});
   cols.forEach(function(x){
     var g=groups[groups.length-1];
     if(g&&x-g.x1<=Math.max(2,H*0.45))g.x1=x;else groups.push({x0:x,x1:x});
   });
-  /* 음표 기둥 걸러 내기: 기둥은 위나 아래 끝 바로 옆에 음표 머리가 붙어 있다. 세로줄 끝의 옆은 오선 줄뿐이다 */
-  var bw=Math.max(4,Math.round(H*0.3)),bh=Math.max(4,Math.round(H*0.13));
-  function dark(xa,xb,ya,yb){
+  /* 음표 기둥 걸러 내기. 오선을 꼭 맞게 채우는 기둥에는 머리와 꼬리(또는 이음 막대)가 두 군데 이상 붙어 있다.
+     세로줄에는 아무것도 안 붙거나, 빽빽한 악보에서 옆 음표 하나가 닿아 있을 뿐이다.
+     바로 옆 좁은 띠를 위에서 아래로 훑어, 오선 줄보다 두꺼운 덩어리가 몇 군데 붙었는지 센다 */
+  var aw=Math.max(2,Math.round(H*0.08)),minRun=Math.max(4,Math.round(H*0.11));
+  function lit(x,y){var p=(y*w+x)*4;return p<0||p+2>=d.length||x<0||x>=w||(d[p]*3+d[p+1]*6+d[p+2])/10>=185;}
+  function rowDark(xa,xb,y){
     var n=0,t=0;
-    for(var y=Math.max(0,ya);y<=yb;y++)for(var x=Math.max(0,xa);x<=Math.min(w-1,xb);x++){var p=(y*w+x)*4;if(p+2>=d.length)continue;t++;if((d[p]*3+d[p+1]*6+d[p+2])/10<150)n++;}
-    return t?n/t:0;
+    for(var x=Math.max(0,xa);x<=Math.min(w-1,xb);x++){t++;if(!lit(x,y))n++;}
+    return t>0&&n/t>=0.6;
   }
   return groups.filter(function(g){
     if(g.x1-g.x0>H*0.9)return false;
-    var ends=[sy.top,sy.bottom];
-    for(var k=0;k<2;k++){
-      if(dark(g.x0-bw,g.x0-2,ends[k]-bh,ends[k]+bh)>0.55)return false;
-      if(dark(g.x1+2,g.x1+bw,ends[k]-bh,ends[k]+bh)>0.55)return false;
+    var blobs=0,run=0;
+    for(var y=sy.top-2;y<=sy.bottom+3;y++){
+      /* 붙어 있다 = 세로줄 바로 옆 칸부터 끊기지 않고 어둡다 (조금 떨어진 옆 기둥은 세지 않는다) */
+      var on=y<=sy.bottom+2&&((!lit(g.x0-1,y)&&rowDark(g.x0-aw-1,g.x0-2,y))||(!lit(g.x1+1,y)&&rowDark(g.x1+2,g.x1+aw+1,y)));
+      if(on)run++;else{if(run>=minRun)blobs++;run=0;}
     }
-    return true;
+    return blobs<2;
   }).map(function(g){return Math.round((g.x0+g.x1)/2);});
 }
 function systemNear(pageY){
@@ -1700,20 +1724,36 @@ function applyAnalysis(a){
   if(a.title&&typeof a.title==="string")S.title=a.title.slice(0,60);
   if(a.bpm&&isFinite(Number(a.bpm)))S.bpm=String(Math.round(Number(a.bpm)));
   if(typeof a.key==="string"){var kk=a.key.trim().replace("♭","b").replace("♯","#");if(kk==="Gb")kk="F#";if(kk==="C#")kk="Db";if(KEYS.indexOf(kk)>=0)S.key=kk;}
-  var cur=null,acc={},order=[];
+  var cur=null,acc={},order=[],prevMs=null;
+  /* 먼저 한 번 훑어, 줄 첫머리의 못갖춘마디 칸을 떼어 낸다. 그 칸에 코드가 있으면 앞 줄 마지막 마디에 붙인다 */
+  a.systems.forEach(function(sy){
+    if(!sy||typeof sy!=="object")return;
+    sy._segs=(Array.isArray(sy.segments)?sy.segments:[sy]).filter(function(g){return g&&typeof g==="object";});
+    sy._segs.forEach(function(g){g._ms=Array.isArray(g.measures)?g.measures.map(function(x){return String(x).trim()||"-";}):[];});
+    sy._off=0;
+    var f=sy._segs[0];
+    if(sy.pickup===true&&f&&f._ms.length>1){
+      var pk=f._ms.shift();sy._off=1;
+      if(pk!=="-"){
+        if(prevMs&&prevMs.length)prevMs[prevMs.length-1]=(prevMs[prevMs.length-1]==="-"?"":prevMs[prevMs.length-1]+" ")+pk;
+        else f._ms[0]=pk+(f._ms[0]==="-"?"":" "+f._ms[0]);
+      }
+    }
+    sy._segs.forEach(function(g){if(g._ms.length)prevMs=g._ms;});
+  });
   a.systems.forEach(function(sy,i){
     if(!sy||typeof sy!=="object")return;
-    var segs=(Array.isArray(sy.segments)?sy.segments:[sy]).filter(function(g){return g&&typeof g==="object";}),total=0,at=0;
-    segs.forEach(function(g){g._ms=Array.isArray(g.measures)?g.measures.map(function(x){return String(x).trim()||"-";}):[];total+=g._ms.length;});
+    var segs=sy._segs,total=sy._off,at=sy._off;
+    segs.forEach(function(g){total+=g._ms.length;});
     segs.forEach(function(g){
       var k=normSection(g.section),sys=systems[i];
       if(k){
         cur=acc[k]?null:k;
         if(cur){acc[k]={verses:1,bars:0,lines:[],lyr:[]};order.push(k);}
         if(sys){
-          var x0=at===0?sys.left:barX(sys,at,total);
-          if(!labelAtStart(i,x0,at===0)){
-            if(at===0)addLabelAt(sys,k);else addMidLabel(sys,x0,k);
+          var head=at===sy._off,x0=head?sys.left:barX(sys,at,total);
+          if(!labelAtStart(i,x0,head)){
+            if(head)addLabelAt(sys,k);else addMidLabel(sys,x0,k);
             if(isInst(k)){
               var sh=sys.bottom-sys.top,end=at+g._ms.length,x1=end>=total?sys.right:barX(sys,end,total);
               if(x1-x0>sh){var ed=measureEdges(sys);paintMeasures(i,measureIndex(ed,x0+sh*0.4),measureIndex(ed,x1-sh*0.4),"auto",false);}
@@ -1743,14 +1783,21 @@ function applyAnalysis(a){
   return msg;
 }
 function analyzeDoc(d){
-  var snap=withDoc(d,function(){return {base:base,W:W,imgH:imgH,sys:systems.slice()};});
+  var snap=withDoc(d,function(){return {base:base,W:W,imgH:imgH,sys:systems.slice(),edges:systems.map(measureEdges)};});
   return engine().then(function(eng){
     {
-      var parts=strips(eng.maxCount,snap.sys,snap.imgH);
+      var parts=strips(eng.maxCount,snap.sys,snap.imgH),first=0;
+      parts.forEach(function(p){p.first=first;first+=p.count;});
       return Promise.all(parts.map(function(p){
         var h=Math.max(1,p.y1-p.y0),k=eng.maxSide?Math.min(1,eng.maxSide/Math.max(snap.W,h)):1;
         var c=document.createElement("canvas");c.width=Math.max(1,Math.round(snap.W*k));c.height=Math.max(1,Math.round(h*k));
-        c.getContext("2d").drawImage(snap.base,0,p.y0,snap.W,h,0,0,c.width,c.height);
+        var g=c.getContext("2d");g.drawImage(snap.base,0,p.y0,snap.W,h,0,0,c.width,c.height);
+        /* 코드를 마디에 정확히 나눠 담도록, 찾아 둔 마디선 위에 빨간 줄을 덧그려 보낸다 (못 찾은 마디선이 있을 수 있어 번호는 달지 않는다) */
+        for(var si=p.first;si<p.first+p.count&&si<snap.sys.length;si++){
+          var sy=snap.sys[si],sh=sy.bottom-sy.top,ed=snap.edges[si].slice(1,-1);
+          g.strokeStyle="rgba(230,0,40,.85)";g.lineWidth=Math.max(1.5,sh*0.05*k);
+          ed.forEach(function(x){g.beginPath();g.moveTo(x*k,(sy.top-sh*1.4-p.y0)*k);g.lineTo(x*k,(sy.bottom+sh*0.35-p.y0)*k);g.stroke();});
+        }
         return toBlob(c,"image/jpeg",0.9);
       })).then(function(blobs){
         var total=snap.sys.length;
@@ -1758,13 +1805,17 @@ function analyzeDoc(d){
           "The "+parts.length+" image(s) are consecutive horizontal strips of that page, top to bottom."+
           (total?" Staff systems (lines of music) per strip: "+parts.map(function(p){return p.count;}).join(", ")+" (total "+total+").":"")+"\n\n"+
           "Reply with ONLY one JSON object of this shape:\n"+
-          '{"title":string|null,"bpm":number|null,"key":string|null,"systems":[{"segments":[{"section":string|null,"lyricLines":number,"measures":[string],"lyrics":[string]}]}]}\n\n'+
+          '{"title":string|null,"bpm":number|null,"key":string|null,"systems":[{"pickup":boolean,"segments":[{"section":string|null,"lyricLines":number,"measures":[string],"lyrics":[string]}]}]}\n\n'+
+          "Bar marks: to help you see the bars, software has drawn RED vertical lines over barlines it detected. They are not part of the sheet. The software is usually right but can miss a barline, and on rare occasions marks a note stem. Trust the printed barlines: a real barline without a red line still ends a bar, and a red line that is clearly not on a barline is ignored.\n\n"+
           "Rules:\n"+
+          "- A bar is whatever lies between two barlines. NEVER start a new bar because a new chord symbol appears: a bar very often holds two or more chord symbols (for example \"G2 C2/G\"). Before answering, count the barlines of each system and check that your number of bars matches.\n"+
+          "- A chord symbol belongs to the bar above which its left edge is printed.\n"+
+          "- pickup: true when the system begins with an incomplete bar: only upbeat notes (an anacrusis, or the tail of a bar that was split across the line break) before the first barline. That incomplete bar is still the first string of measures (usually \"-\").\n"+
           "- systems: one entry per staff system, in reading order"+(total?"; there must be exactly "+total+" entries":"")+".\n"+
           "- segments: normally exactly one per system, covering all its bars. Only when a new section begins in the MIDDLE of a system (for example the chorus starts at the third bar of a line), split that system at that bar: the bars before it are one segment, the bars from it onward are the next segment. Never split for any other reason.\n"+
           "- section: the name of the section that BEGINS at the first bar of this segment, otherwise null (it continues the previous section). Use only V, C, P (pre-chorus), B (bridge), Tag, Ending, Intro, Inter, Outro. If the sheet prints separate staves for verse 1, verse 2 and so on, use V1, V2. If the sheet prints its own labels (Verse, Chorus, Bridge, Intro, P.C, IR, IL), follow them. If nothing is printed, infer it: staves without lyrics are Intro, Inter or Outro; the part with several stacked lyric lines is usually V; the refrain is C. The first system that has lyrics must have a section.\n"+
           "- lyricLines: how many lyric lines are stacked under this segment (0 if instrumental).\n"+
-          "- measures: one string per bar of this segment, holding the chord symbols printed in that bar separated by single spaces, with ASCII # and b (F#m7, Bb, E/G#). Use \"-\" for a bar with no chord symbol. Ignore coloured highlights, stickers and handwriting.\n"+
+          "- measures: one string per bar of this segment, holding the chord symbols printed in that bar separated by single spaces, with ASCII # and b (F#m7, Bb, E/G#). Superscripts are part of the chord (G with a small 2 is G2, Dsus with a small 4 is Dsus4). Use \"-\" for a bar with no chord symbol. Ignore coloured highlights, stickers and handwriting.\n"+
           "- lyrics: one string per stacked lyric line, only the words under this segment, syllables joined with natural Korean word spacing, no hyphens, dashes or verse numbers.\n"+
           "- bpm: the tempo if printed (for example a quarter note = 90, or BPM90), else null.\n"+
           "- key: the major key of the key signature, such as E or Bb. For a minor song give the relative major.\n"+
