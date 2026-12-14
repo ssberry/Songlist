@@ -12,6 +12,6 @@
 
 - `SUPABASE_ACCESS_TOKEN`: supabase.com → Account → Access Tokens에서 만든 토큰
 - `ANTHROPIC_API_KEY`: Claude Console에서 만든 이 용도 전용 키(월 한도를 건 워크스페이스)
-- `TEAM_PASS`: 팀원에게 알려 줄 암호(6자 이상)
+- `TEAM_PASS`: 팀원에게 알려 줄 암호(4자 이상)
 
 암호나 키를 바꾸면 Secrets를 고치고 "분석 서버 배포"를 다시 실행한다.

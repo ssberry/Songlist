@@ -28,7 +28,7 @@ jobs:
           for n in SUPABASE_ACCESS_TOKEN ANTHROPIC_API_KEY TEAM_PASS; do [ -z "${!n}" ] && miss="$miss $n"; done
           if [ -n "$miss" ]; then echo "::error title=Secrets 없음::저장소 Settings > Secrets and variables > Actions에 넣어 주세요:$miss"; exit 1; fi
           case "$ANTHROPIC_API_KEY" in sk-ant-*) ;; *) echo "::error title=키 형식::ANTHROPIC_API_KEY가 sk-ant-로 시작하지 않습니다"; exit 1;; esac
-          [ ${#TEAM_PASS} -ge 6 ] || { echo "::error title=팀 암호::TEAM_PASS는 6자 이상으로 정해 주세요"; exit 1; }
+          [ ${#TEAM_PASS} -ge 4 ] || { echo "::error title=팀 암호::TEAM_PASS는 4자 이상으로 정해 주세요"; exit 1; }
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
