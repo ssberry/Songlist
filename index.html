@@ -1409,7 +1409,7 @@ function applyAnalysis(a){
   });
   order.forEach(function(k){
     var A=acc[k],sc=sec(k);
-    sc.verses=isInst(k)?1:A.verses;sc.bars=isInst(k)?A.bars:0;sc.chords=A.lines.join("\n");sc.lyrics=[];
+    sc.verses=isInst(k)?1:A.verses;sc.bars=A.bars;sc.chords=A.lines.join("\n");sc.lyrics=[];
     for(var v=0;v<sc.verses;v++)sc.lyrics.push(A.lyr.map(function(L){return L[v]||L[0]||"";}));
   });
   ensureFonts(S.title+order.join(""));
