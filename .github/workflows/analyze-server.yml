@@ -34,9 +34,9 @@ jobs:
         with:
           version: latest
       - name: 비밀값 넣기
-        run: supabase secrets set --project-ref "$PROJECT_REF" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" TEAM_PASS="$TEAM_PASS"
+        run: supabase secrets set --yes --project-ref "$PROJECT_REF" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" TEAM_PASS="$TEAM_PASS"
       - name: 함수 배포
-        run: supabase functions deploy conti-analyze --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy conti-analyze --yes --project-ref "$PROJECT_REF" --no-verify-jwt
       - name: 확인
         run: |
           code=$(curl -s -o /tmp/r -w '%{http_code}' -X POST "https://$PROJECT_REF.supabase.co/functions/v1/conti-analyze" \
