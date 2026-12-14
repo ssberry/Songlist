@@ -129,7 +129,8 @@ button{cursor:pointer}
 <details class="panel secs" id="secsBox" open>
   <summary>구간 내용 확인·수정 (절 수, 마디 수, 코드, 가사)</summary>
   <div id="secList"></div>
-  <button class="tb secdone" id="lyrFix" hidden>가사를 웹에서 찾아 맞추기</button>
+  <div class="row" id="lyrVers" hidden role="group" aria-label="가사 버전"></div>
+  <button class="tb secdone" id="lyrFix" hidden>가사를 웹에서 다시 찾기</button>
   <p class="status" id="lyrMsg" aria-live="polite"></p>
   <button class="tb strong secdone" id="secDone">구간 확인 완료 → 송폼 편집</button>
 </details>
@@ -1371,6 +1372,7 @@ function anReady(){
 }
 function refreshSongs(){
   anReady();
+  if($("lyrVers"))refreshLyrVers();
   var box=$("songChips"),chips=box.querySelectorAll(".songchip");
   if(chips.length!==docs.length){
     box.textContent="";
@@ -1674,38 +1676,67 @@ if(STANDALONE){
   });
 }
 /* 가사 맞추기(웹 주소에서만): 악보에서 읽은 가사를 서버가 웹 검색한 가사와 대조해 잘못 읽은 글자만 고친다 */
-function lyricsFixDoc(d){
-  if(!STANDALONE||docs.indexOf(d)<0)return Promise.resolve("");
-  var req=withDoc(d,function(){
-    var o={};secKeys().forEach(function(k){var sc=S.secs[k];if(sc&&!isInst(k)&&sc.lyrics&&sc.lyrics.some(function(v){return v.some(function(l){return l;});}))o[k]=sc.lyrics;});
-    return {title:S.title,sections:o};
+function lyrSections(d){
+  return withDoc(d,function(){
+    var o={};secKeys().forEach(function(k){var sc=S.secs[k];if(sc&&!isInst(k)&&sc.lyrics&&sc.lyrics.length)o[k]=sc.lyrics;});
+    return o;
   });
-  if(!req.title||!Object.keys(req.sections).length)return Promise.resolve("가사가 없어 맞출 것이 없습니다.");
-  return api({action:"lyrics",title:req.title,sections:req.sections}).then(function(j){
-    if(!j||!j.found||!j.sections)return "웹에서 이 곡의 가사를 확실히 찾지 못해 악보에서 읽은 대로 두었습니다.";
-    if(docs.indexOf(d)<0)return "";
-    var n=0;
-    withDoc(d,function(){
-      pushUndo();
-      Object.keys(req.sections).forEach(function(k){
-        var nv=j.sections[k],sc=S.secs[k];if(!Array.isArray(nv)||!sc)return;
-        sc.lyrics.forEach(function(v,vi){
-          var nl=nv[vi];if(!Array.isArray(nl)||nl.length!==v.length)return;
-          v.forEach(function(l,li){var t=String(nl[li]==null?"":nl[li]).trim().slice(0,200);if(t&&t!==l){v[li]=t;n++;}});
-        });
+}
+/* 버전 하나를 넣는다. 모양(절 수, 줄 수)이 맞는 곳만 바꾼다. 바뀐 줄 수를 돌려준다 */
+function applyLyrVersion(d,v){
+  var n=0;
+  withDoc(d,function(){
+    Object.keys(v.sections||{}).forEach(function(k){
+      var nv=v.sections[k],sc=S.secs[k];if(!Array.isArray(nv)||!sc||!sc.lyrics)return;
+      sc.lyrics.forEach(function(lines,vi){
+        var nl=nv[vi];if(!Array.isArray(nl)||nl.length!==lines.length)return;
+        lines.forEach(function(l,li){var t=String(nl[li]==null?"":nl[li]).replace(/\s+/g," ").trim().slice(0,200);if(t!==l){lines[li]=t;n++;}});
       });
     });
-    return n?"웹 가사와 대조해 "+n+"줄을 고쳤습니다"+(j.source?" (참고: "+String(j.source).slice(0,60)+")":"")+". 틀리게 고쳤으면 되돌리기를 누르세요.":"웹 가사와 대조했고, 고칠 곳이 없었습니다.";
+  });
+  return n;
+}
+function lyrVerName(v,i){return (v.label||("버전 "+(i+1)))+(isFinite(v.match)?" · 악보와 "+Math.round(v.match)+"%":"");}
+function refreshLyrVers(){
+  var box=$("lyrVers"),d=docs[cur];box.textContent="";
+  var vs=d&&d.lyrVersions;if(!vs||vs.length<2){box.hidden=true;return;}
+  box.hidden=false;box.appendChild(el("span","lab","가사 버전"));
+  vs.forEach(function(v,i){
+    var b=el("button","tb",lyrVerName(v,i));b.setAttribute("aria-pressed",String(d.lyrPick===i));
+    if(v.source)b.title=v.source;
+    b.addEventListener("click",function(){
+      pushUndo();applyLyrVersion(d,v);d.lyrPick=i;refreshAll(true);refreshLyrVers();
+      $("lyrMsg").textContent="'"+lyrVerName(v,i)+"' 가사로 바꿨습니다."+(v.source?" 출처: "+String(v.source).slice(0,80):"");
+    });
+    box.appendChild(b);
+  });
+}
+function lyricsFixDoc(d){
+  if(!STANDALONE||docs.indexOf(d)<0)return Promise.resolve("");
+  var title=withDoc(d,function(){return S.title;}),secs=lyrSections(d);
+  if(!title||!Object.keys(secs).length)return Promise.resolve("가사가 들어갈 구간이 없어 가사를 찾지 않았습니다.");
+  return sheetStrips(d,4,1600).then(function(st){return Promise.all(st.blobs.map(blobB64));}).then(function(imgs){
+    return api({action:"lyrics",title:title,sections:secs,images:imgs});
+  }).then(function(j){
+    var vs=(j&&j.found&&Array.isArray(j.versions)?j.versions:[]).filter(function(v){return v&&v.sections&&typeof v.sections==="object";}).slice(0,3);
+    if(!vs.length)return "웹에서 이 곡의 가사를 찾지 못해 악보에서 읽은 대로 두었습니다. 제목이 맞는지 확인하세요.";
+    if(docs.indexOf(d)<0)return "";
+    withDoc(d,pushUndo);
+    var n=applyLyrVersion(d,vs[0]);d.lyrVersions=vs;d.lyrPick=0;
+    if(docs[cur]===d)refreshLyrVers();
+    var low=isFinite(vs[0].match)&&vs[0].match<60;
+    return (n?"웹에서 찾은 가사('"+lyrVerName(vs[0],0)+"')로 "+n+"줄을 고쳤습니다.":"웹에서 찾은 가사('"+lyrVerName(vs[0],0)+"')와 지금 가사가 같습니다.")+(vs.length>1?" 다른 버전 "+(vs.length-1)+"개는 구간 내용에서 고를 수 있습니다.":"")+
+      (low?" 악보와 많이 다르니 꼭 확인하세요.":"")+" 틀리면 되돌리기를 누르세요.";
   },function(e){
     var c=e&&e.code;
-    return c==="search_disabled"?"웹 검색이 꺼져 있어 가사를 맞추지 못했습니다(관리자 설정).":"가사를 맞추지 못했습니다. "+libError(e);
+    return c==="search_disabled"?"웹 검색이 꺼져 있어 가사를 찾지 못했습니다(관리자 설정).":"가사를 찾지 못했습니다. "+libError(e);
   });
 }
 if(STANDALONE){
   $("lyrFix").hidden=false;
   $("lyrFix").addEventListener("click",function(){
     var d=docs[cur];if(!d||d.example)return;
-    var b=this;b.disabled=true;$("lyrMsg").textContent="웹에서 가사를 찾는 중입니다. 20~40초 걸립니다.";
+    var b=this;b.disabled=true;$("lyrMsg").textContent="웹에서 가사를 찾아 악보와 대조하는 중입니다. 30초~1분 걸립니다.";
     saveDoc(d);
     lyricsFixDoc(d).then(function(m){$("lyrMsg").textContent=m;if(docs[cur]===d){loadDoc(d);refreshAll(true);}}).then(function(){b.disabled=false;});
   });
@@ -1821,13 +1852,13 @@ function applyAnalysis(a){
   msg+=" 구간 내용을 펼쳐 코드, 가사, 절 수를 확인하세요.";
   return msg;
 }
-function analyzeDoc(d){
+/* 악보를 2~3단씩 잘라 JPG 조각으로 만든다. 마디선 위에 빨간 줄을 덧그린다 */
+function sheetStrips(d,maxCount,maxSide){
   var snap=withDoc(d,function(){return {base:base,W:W,imgH:imgH,sys:systems.slice(),edges:systems.map(measureEdges)};});
-  return engine().then(function(eng){
-    {
-      var parts=strips(eng.maxCount,snap.sys,snap.imgH),first=0;
-      parts.forEach(function(p){p.first=first;first+=p.count;});
-      return Promise.all(parts.map(function(p){
+  var parts=strips(maxCount,snap.sys,snap.imgH),first=0;
+  parts.forEach(function(p){p.first=first;first+=p.count;});
+  return Promise.all(parts.map(function(p){
+        var eng={maxSide:maxSide};
         var h=Math.max(1,p.y1-p.y0),k=eng.maxSide?Math.min(1,eng.maxSide/Math.max(snap.W,h)):1;
         var c=document.createElement("canvas");c.width=Math.max(1,Math.round(snap.W*k));c.height=Math.max(1,Math.round(h*k));
         var g=c.getContext("2d");g.drawImage(snap.base,0,p.y0,snap.W,h,0,0,c.width,c.height);
@@ -1838,7 +1869,13 @@ function analyzeDoc(d){
           ed.forEach(function(x){g.beginPath();g.moveTo(x*k,(sy.top-sh*1.4-p.y0)*k);g.lineTo(x*k,(sy.bottom+sh*0.35-p.y0)*k);g.stroke();});
         }
         return toBlob(c,"image/jpeg",0.9);
-      })).then(function(blobs){
+  })).then(function(blobs){return {parts:parts,blobs:blobs,snap:snap};});
+}
+function analyzeDoc(d){
+  return engine().then(function(eng){
+    {
+      return sheetStrips(d,eng.maxCount,eng.maxSide).then(function(st){
+        var parts=st.parts,blobs=st.blobs,snap=st.snap;
         var total=snap.sys.length;
         var prompt="You are reading ONE page of a Korean worship lead sheet: staff notation with chord symbols above the staff and Korean lyrics below it.\n"+
           "The "+parts.length+" image(s) are consecutive horizontal strips of that page, top to bottom."+
@@ -1893,7 +1930,7 @@ function runAnalysis(list){
     st.textContent=(list.length>1?(i+"/"+list.length+"번째 곡. "):"")+"악보를 읽는 중입니다. 1~2분 걸릴 수 있습니다.";
     return analyzeDoc(d).then(function(msg){
       if(!STANDALONE||stopAll)return msg;
-      if(docs[cur]===d)$("anStatus").textContent="분석했습니다. 웹에서 가사를 찾아 맞추는 중입니다…";
+      if(docs[cur]===d)$("anStatus").textContent="분석했습니다. 웹에서 가사를 찾아 악보와 대조하는 중입니다…";
       if(docs[cur]===d)saveDoc(d);
       return lyricsFixDoc(d).then(function(m){return msg+" "+m;},function(){return msg;});
     }).then(function(msg){

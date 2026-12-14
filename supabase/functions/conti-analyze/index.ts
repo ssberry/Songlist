@@ -28,30 +28,43 @@ function bytesToB64(u: Uint8Array): string {
 }
 function str(v: unknown, n: number): string { return typeof v === "string" ? v.slice(0, n) : ""; }
 
-/* 가사 맞추기: 악보에서 읽은 가사를 웹 검색으로 찾은 가사와 대조해 잘못 읽은 글자만 고친다.
-   줄 나눔과 줄 수는 악보 그대로 둔다. 찾지 못하면 그대로 돌려준다 */
+/* 가사 찾기: 악보에서 잘 못 읽는 가사를 웹에서 찾아온다.
+   번안곡처럼 가사 버전이 여럿일 수 있으므로, 찾은 버전들을 악보 그림과 대조해 악보와 가장 맞는 버전을 먼저 둔다.
+   줄 나눔은 악보의 줄(오선 단)을 따른다 */
 // deno-lint-ignore no-explicit-any
 async function lyricsFix(b: any): Promise<[number, unknown]> {
   const KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
   const title = str(b.title, 80), secs = b.sections;
   if (!title || !secs || typeof secs !== "object" || JSON.stringify(secs).length > 20_000) return [400, { error: "bad_request" }];
+  const imgs: string[] = Array.isArray(b.images) ? b.images.filter((d: unknown) => typeof d === "string" && d.length <= MAX_IMAGE_B64).slice(0, MAX_IMAGES) : [];
   const prompt =
-    "Korean worship song title: " + title + (b.alt ? " (also known as " + str(b.alt, 80) + ")" : "") + "\n" +
-    "These lyrics were read by OCR from a printed sheet, so some syllables may be misread. Search the web for the official lyrics of this song and correct ONLY misread or missing characters.\n" +
-    "Input JSON: sections -> list of verses -> list of lines (one line per printed staff system):\n" + JSON.stringify(secs) + "\n\n" +
-    "Rules: keep exactly the same sections, the same number of verses and the same number of lines in each, in the same order; never move words between lines, never merge or split lines, never add lines. " +
-    "Use natural Korean word spacing. If you cannot find this song with confidence, or the sheet clearly uses a different version, return the input unchanged and set found to false.\n" +
-    'Reply with ONLY one JSON object: {"found":boolean,"source":string|null,"sections":{...same shape as input...}}';
+    "Korean worship song title: " + title + "\n" +
+    (imgs.length ? "The images are the printed sheet of this song, top to bottom (red vertical lines were drawn by software over barlines; ignore them).\n" : "") +
+    "OCR read the lyrics below from the sheet. OCR is unreliable for this kind of sheet: many syllables are wrong or missing. " +
+    "Shape: sections -> verses -> one string per staff system (line of music) that carries lyrics of that section:\n" + JSON.stringify(secs) + "\n\n" +
+    "Task:\n" +
+    "1. Search the web for the lyrics of this song. Many songs are translations (번안곡) and several Korean lyric versions exist; also look for the version printed on this sheet.\n" +
+    "2. Compare every version you find with the sheet" + (imgs.length ? " (read the printed lyrics in the images carefully)" : " (the OCR text)") + ". Decide how closely each version matches the words actually printed on the sheet.\n" +
+    "3. For up to 3 versions, ordered from best match to worst, write the lyrics in EXACTLY the input shape: same section keys, same number of verses, same number of lines in each verse. " +
+    "Split the words into lines exactly where the sheet's staff systems break them" + (imgs.length ? " (check the images)" : " (follow the OCR lines)") + ". Use natural Korean spacing. No hyphens or melisma dashes.\n" +
+    "4. match: 0-100, how well that version agrees with the words printed on the sheet. If no version clearly matches the sheet, still return the closest ones with low match values.\n" +
+    "5. If you cannot find this song at all, return found false and no versions.\n" +
+    'Reply with ONLY one JSON object: {"found":boolean,"versions":[{"label":string,"source":string,"match":number,"sections":{...same shape as input...}}]}. ' +
+    "label: a short Korean description of that version (for example 원곡 번역, 예수전도단 버전, 악보와 같음).";
+  const content = [
+    ...imgs.map((d) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: d } })),
+    { type: "text", text: prompt },
+  ];
   // deno-lint-ignore no-explicit-any
-  const messages: any[] = [{ role: "user", content: prompt }];
+  const messages: any[] = [{ role: "user", content }];
   // deno-lint-ignore no-explicit-any
   let j: any = null;
   for (let turn = 0; turn < 3; turn++) {
     const r = await fetch(API, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: MODEL, max_tokens: 6000, messages,
-        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "KR" } }] }),
+      body: JSON.stringify({ model: MODEL, max_tokens: 12000, messages,
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4, user_location: { type: "approximate", country: "KR" } }] }),
     });
     j = await r.json().catch(() => null);
     if (!r.ok) {
