@@ -52,8 +52,11 @@ button{cursor:pointer}
 .field>span{font-size:12px;color:var(--muted);font-weight:500}
 .inp{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 10px;min-width:0}
 .field .inp{width:100%}
-.f-file{grid-column:span 3}.f-title{grid-column:span 4}.f-bpm{grid-column:span 2}.f-key{grid-column:span 3}
+.f-title{grid-column:span 6}.f-bpm{grid-column:span 2}.f-key{grid-column:span 3}
 .f-an{grid-column:span 12;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.f-load{grid-column:span 12;display:flex;gap:8px}
+.f-load>*{flex:1 1 0;min-width:0;min-height:46px;justify-content:center;font-weight:600;white-space:nowrap;padding-left:6px;padding-right:6px}
+.f-load .anbtn:disabled{opacity:.45;cursor:default}
 .filebtn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:9px 12px;font-weight:600;cursor:pointer;text-align:center}
 .filebtn input{position:absolute;opacity:0;width:1px;height:1px}
 .filebtn:focus-within{outline:2px solid var(--ink);outline-offset:2px}
@@ -77,7 +80,7 @@ button{cursor:pointer}
 .liblist .open span{font-size:12px;color:var(--muted)}
 .liblist .open[aria-current=true] b::after{content:" · 열려 있음";font-weight:400;color:var(--accent)}
 .songchip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-@media (max-width:640px){.f-file,.f-title{grid-column:span 12}.f-bpm,.f-key{grid-column:span 6}}
+@media (max-width:640px){.f-title{grid-column:span 12}.f-bpm,.f-key{grid-column:span 6}}
 </style>
 <section class="panel songs" aria-label="불러온 곡">
   <span class="lab">곡</span>
@@ -99,14 +102,16 @@ button{cursor:pointer}
 </section>
 
 <section class="panel info" aria-label="곡 정보">
-  <label class="filebtn f-file">악보 불러오기 (여러 장 가능)<input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+  <div class="f-load">
+    <label class="filebtn">악보 불러오기<input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+    <button class="tb strong anbtn" id="analyze" disabled>이 곡 분석</button>
+    <button class="tb strong anbtn" id="analyzeAll" hidden disabled>전체 분석</button>
+    <button class="tb anbtn" id="stopAn" hidden>분석 중지</button>
+  </div>
   <label class="field f-title"><span>곡 제목</span><input class="inp" type="text" id="title" placeholder="예: 오직 주만이" autocomplete="off"></label>
   <label class="field f-bpm"><span>BPM</span><input class="inp" type="number" id="bpm" inputmode="numeric" min="20" max="300" placeholder="없으면 입력"></label>
   <label class="field f-key"><span>원키</span><select class="inp" id="fromKey"></select></label>
   <div class="f-an">
-    <button class="tb strong" id="analyze">이 곡 분석</button>
-    <button class="tb strong" id="analyzeAll" hidden>전체 분석</button>
-    <button class="tb" id="stopAn" hidden>분석 중지</button>
     <p class="status" id="anStatus" aria-live="polite">분석을 누르면 구간, 코드, 가사, 절 수, BPM을 악보에서 읽어 옵니다. 틀린 곳은 아래에서 고칠 수 있습니다.</p>
 </section>
 
@@ -1327,7 +1332,13 @@ function refreshSecList(force){
 function refreshAll(force){refreshSecList(force);if(step===2)refreshFormBtns();refreshEntries();refreshMode();render();}
 
 /* ---------- 곡 탭 ---------- */
+function anReady(){
+  var real=docs.some(function(d){return !d.example;}),busy=!$("stopAn").hidden;
+  $("analyze").disabled=busy||!(docs[cur]&&!docs[cur].example);
+  $("analyzeAll").disabled=busy||!real;
+}
 function refreshSongs(){
+  anReady();
   var box=$("songChips"),chips=box.querySelectorAll(".songchip");
   if(chips.length!==docs.length){
     box.textContent="";
@@ -1796,7 +1807,7 @@ function runAnalysis(list){
     if(done)$("secsBox").open=true;
   },function(e){
     st.textContent=(list.length>1&&done?(done+"곡까지 분석했습니다. "):"")+analysisError(e);
-  }).then(function(){$("analyze").disabled=$("analyzeAll").disabled=false;$("stopAn").hidden=true;abortCtl=null;});
+  }).then(function(){$("stopAn").hidden=true;abortCtl=null;anReady();});
 }
 $("analyze").addEventListener("click",function(){
   if(!docs[cur]||docs[cur].example){$("anStatus").textContent="악보를 먼저 불러오세요. 예시 악보는 분석하지 않습니다.";return;}
