@@ -17,7 +17,6 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--f-body);padding:16px}
 main{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-#stickMark{height:0;margin-bottom:-12px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -128,22 +127,33 @@ button{cursor:pointer}
 </details>
 
 <style>
-.tools{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:6px;padding:8px 10px;box-shadow:0 4px 14px rgba(20,30,50,.10)}
-/* 붙박이 도구는 낮게: 좁은 화면과 터치 기기에서는 줄바꿈 없이 옆으로 민다 */
+/* 위에 붙는 도구창: 지금 단계의 도구 한 줄 + 공통 도구 한 줄. 높이가 바뀌지 않게 설명 글은 밖으로 뺐다 */
+.tools{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:6px;padding:7px 10px;box-shadow:0 4px 14px rgba(20,30,50,.10)}
 @media (max-width:900px),(pointer:coarse){
-  .tools .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+  .tools .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .tools .row::-webkit-scrollbar{display:none}
   .tools .row .row{overflow:visible}
   .tools .row>*{flex:0 0 auto}
 }
-.tools.folded>:not(.steps){display:none}
-.tools.stuck .tip{display:none}
-.steps .fold{flex:0 0 auto;margin-left:4px;white-space:nowrap}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.steps{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px}
-.stepbtn{flex:1 0 auto;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;font-weight:500;white-space:nowrap}
-.stepbtn b{font-weight:600;color:var(--muted);margin-right:4px}
+/* 왼쪽 서랍: 평소에는 지금 단계만 적힌 손잡이, 누르면 1~6 단계가 펼쳐진다 */
+.rail{position:fixed;left:0;top:56%;transform:translateY(-50%);z-index:8;display:flex;align-items:center}
+.railtab{writing-mode:vertical-rl;text-orientation:upright;display:flex;align-items:center;gap:4px;border:1px solid var(--accent);border-left:0;background:var(--accent);color:var(--accent-ink);
+  border-radius:0 10px 10px 0;padding:10px 3px;font-weight:600;font-size:12.5px;letter-spacing:.02em;box-shadow:2px 2px 10px rgba(20,30,50,.25);min-height:64px}
+.railtab i{font-style:normal;font-size:15px}
+.rail .steps{display:none;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-left:0;border-radius:0 12px 12px 0;padding:8px;
+  box-shadow:4px 4px 18px rgba(20,30,50,.28);max-height:calc(100vh - 24px);overflow:auto}
+.rail.open .steps{display:flex}
+.rail.open .railtab{display:none}
+.stepbtn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 14px 9px 10px;font-weight:500;white-space:nowrap;text-align:left;min-height:42px}
+.stepbtn b{font-weight:600;color:var(--muted);margin-right:7px}
 .stepbtn[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .stepbtn[aria-selected=true] b{color:inherit}
+@media (min-width:1340px){
+  .rail{left:calc(50% - 550px - 150px);top:120px;transform:none}
+  .rail .steps{display:flex;border-left:1px solid var(--line);border-radius:12px;box-shadow:none}
+  .railtab{display:none}
+}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tb{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 11px;font-weight:500;min-height:34px}
 .tb[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .tb.strong{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:600}
@@ -155,22 +165,24 @@ button{cursor:pointer}
 .sw[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
 .sw.auto{width:auto;border-radius:999px;padding:0 11px;font-size:12.5px;font-weight:500;background:var(--bg)}
 .lab{font-size:12.5px;color:var(--muted)}
-.tip{font-size:12.5px;color:var(--muted);margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.tip{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:7;width:max-content;max-width:min(92vw,560px);margin:0;padding:9px 14px;border-radius:10px;
+  background:var(--ink);color:var(--panel);font-size:13px;line-height:1.45;box-shadow:0 6px 20px rgba(10,14,22,.35);opacity:0;pointer-events:none;transition:opacity .25s}
+.tip.show{opacity:.96}
 .w-s{width:64px}.w-m{width:130px}.w-l{width:190px}
-#entryRow{border-top:1px dashed var(--line);padding-top:8px}
+#entryRow{border-top:1px dashed var(--line);padding-top:6px}
 </style>
-<div id="stickMark" aria-hidden="true"></div>
-<section class="panel tools" aria-label="도구">
-  <div class="steps" role="tablist" aria-label="작업 단계">
+<nav class="rail" id="rail" aria-label="작업 단계">
+  <button class="railtab" id="railTab" aria-expanded="false" aria-controls="railMenu"><span id="railNow">1 구간</span><i aria-hidden="true">›</i></button>
+  <div class="steps" id="railMenu" role="tablist" aria-label="작업 단계">
     <button class="stepbtn" role="tab" data-step="1" aria-selected="true"><b>1</b>구간</button>
     <button class="stepbtn" role="tab" data-step="2" aria-selected="false"><b>2</b>송폼</button>
     <button class="stepbtn" role="tab" data-step="3" aria-selected="false"><b>3</b>반복·마디</button>
     <button class="stepbtn" role="tab" data-step="4" aria-selected="false"><b>4</b>세션</button>
     <button class="stepbtn" role="tab" data-step="5" aria-selected="false"><b>5</b>메모</button>
     <button class="stepbtn" role="tab" data-step="6" aria-selected="false"><b>6</b>내보내기</button>
-    <button class="tb fold" id="foldBtn" aria-expanded="true">접기 ▲</button>
   </div>
-
+</nav>
+<section class="panel tools" aria-label="도구">
   <div id="st1">
     <div class="row">
       <span id="kindChips" class="row" role="group" aria-label="구간 고르기"></span>
@@ -252,12 +264,9 @@ button{cursor:pointer}
     <button class="tb" id="moveBtn" aria-pressed="false">이동</button>
     <button class="tb" id="eraseBtn" aria-pressed="false">지우개</button>
     <button class="tb" id="paintBtn" aria-pressed="false">마디 색칠</button>
+    <span class="row" id="paintRow" hidden><span id="swatches" class="row" role="group" aria-label="칠할 색"></span></span>
     <button class="tb" id="undo">되돌리기</button>
     <button class="tb" id="moreBtn" aria-expanded="false">크기·보기</button>
-  </div>
-  <div class="row" id="paintRow" hidden>
-    <span class="lab">칠할 색</span>
-    <span id="swatches" class="row" role="group" aria-label="칠할 색"></span>
   </div>
   <div id="more" hidden>
     <div class="row">
@@ -272,8 +281,8 @@ button{cursor:pointer}
       <label class="row" style="gap:4px"><span class="lab">송폼 크기</span><input type="range" id="fsize" min="60" max="160" step="5" value="100" style="width:90px" aria-label="송폼 글자 크기"></label>
     </div>
   </div>
-  <p class="tip" id="tip" aria-live="polite"></p>
 </section>
+<p class="tip" id="tip" aria-live="polite"></p>
 
 <style>
 .stage{padding:0;overflow:hidden}
@@ -319,7 +328,7 @@ var TIPS={
   hl:"오선 위를 가로로 끌면 그 단에 맞춰 형광 띠가 그려집니다. 색이 자동이면 그 구간 라벨 색을 따라갑니다.",
   pick2:"부를 순서대로 버튼을 누르세요. 절이 여러 개인 구간은 V1, V2처럼 나뉘어 나옵니다.",
   pick3:"아래 송폼에서 구간을 고른 뒤 반복 횟수와 마디 수를 정하세요.",
-  sticker:"스티커를 고르고 송폼의 구간을 누르면 그 아래에 붙습니다. 악보를 누르면 가장 가까운 마디 머리에, 오선 위쪽이나 아래쪽 줄에 맞춰 붙습니다.",
+  sticker:"스티커를 고르고 송폼의 구간을 누르면 그 아래에 붙습니다. 악보를 누르면 가장 가까운 마디 머리 근처에서 가사와 코드를 덮지 않는 빈자리를 찾아 붙습니다.",
   note:"내용을 적고 넣을 자리를 누르세요.",
   white:"가릴 부분을 끌어서 흰색으로 덮습니다.",
   paint:"색을 고르고 마디를 누르면 오선이 칠해집니다. 같은 마디를 다른 색으로 누르면 가사 줄에, 세 번째 색은 오선 아래쪽 반에 겹쳐 칠해집니다(3겹까지). 같은 색으로 한 번 더 누르면 그 겹만 지워지고, 옆으로 끌면 여러 마디가 한꺼번에 칠해집니다.",
@@ -707,6 +716,38 @@ function quietLane(s,x,w,h,above){
   }
   return y0+best;
 }
+/* 스티커 글자가 들어갈 빈자리 찾기. 오선 위(앞 단 가사 아래부터)나 아래(다음 단 코드 위까지)를 가로·세로로 훑어
+   가사·코드·이미 붙인 스티커와 겹치지 않는 칸 중 원하는 자리(tx)에 가장 가까운 곳을 고른다.
+   빈칸이 하나도 없으면 가장 덜 겹치는 곳. blank는 완전히 빈자리를 찾았는지 */
+function freeSpot(s,tx,w,h,above){
+  var si=systems.indexOf(s),sh=s.bottom-s.top,prev=systems[si-1],next=systems[si+1];
+  var fb={x:tx,y:quietLane(s,tx,w,h,above),blank:false};
+  var span=Math.max(sh*3.2,w),x0=Math.max(0,Math.floor(tx-span)),x1=Math.min(W,Math.ceil(tx+w+span)),y0,y1;
+  if(above){y1=Math.floor(s.top-sh*0.06);y0=Math.ceil(prev?prev.bottom+sh*0.25:s.top-sh*4.5);}
+  else{y0=Math.ceil(s.bottom+sh*0.06);y1=Math.floor(next?next.top-sh*0.25:s.bottom+sh*4.5);}
+  y0=Math.max(0,y0);y1=Math.min(imgH,y1);
+  var ww=x1-x0,hh=y1-y0,m=Math.max(2,Math.round(h*0.14)),mx=Math.max(4,Math.round(h*0.42)),bw=Math.ceil(w+mx*2),bh=Math.ceil(h+m*2);
+  if(!base||ww<bw||hh<bh)return fb;
+  var d;try{d=base.getContext("2d",{willReadFrequently:true}).getImageData(x0,y0,ww,hh).data;}catch(e){return fb;}
+  var ink=new Uint8Array(ww*hh),i,x,y;
+  for(i=0;i<ww*hh;i++){var q=i*4;if((d[q]*3+d[q+1]*6+d[q+2])/10<170)ink[i]=1;}
+  S.items.forEach(function(o){
+    if((o.type!=="note"&&o.type!=="label"&&o.type!=="hair"&&o.type!=="xm")||!o._bb)return;
+    var b=o._bb,ax=Math.max(0,Math.floor(b.x-x0)),bx=Math.min(ww,Math.ceil(b.x+b.w-x0)),ay=Math.max(0,Math.floor(b.y-S.pad-y0)),by=Math.min(hh,Math.ceil(b.y-S.pad+b.h-y0));
+    for(var yy=ay;yy<by;yy++)for(var xx=ax;xx<bx;xx++)ink[yy*ww+xx]=1;
+  });
+  var I=new Int32Array((ww+1)*(hh+1));
+  for(y=0;y<hh;y++){var run=0;for(x=0;x<ww;x++){run+=ink[y*ww+x];I[(y+1)*(ww+1)+x+1]=I[y*(ww+1)+x+1]+run;}}
+  var thr=bw*bh*0.003,best=null,bc=1e12,least=null,lc=1e12;
+  for(y=0;y+bh<=hh;y+=2)for(x=0;x+bw<=ww;x+=3){
+    var cnt=I[(y+bh)*(ww+1)+x+bw]-I[y*(ww+1)+x+bw]-I[(y+bh)*(ww+1)+x]+I[y*(ww+1)+x];
+    var cost=Math.abs(x0+x+mx-tx)*2+(above?hh-(y+bh):y)*0.5;
+    if(cnt<=thr){if(cost<bc){bc=cost;best=[x,y];}}
+    else if(!best){var c2=cnt*50+cost;if(c2<lc){lc=c2;least=[x,y];}}
+  }
+  var r=best||least;if(!r)return fb;
+  return {x:x0+r[0]+mx,y:y0+r[1]+m,blank:!!best};
+}
 /* 마디 경계: 단 왼쪽 끝, 찾은 세로줄들, 단 오른쪽 끝 */
 function measureEdges(s){
   var sh=s.bottom-s.top,e=[s.left];
@@ -892,8 +933,9 @@ function nearHandle(it,p){
 }
 function wantsGesture(p){
   var m=mode();
-  if(m==="hl"||m==="white")return true;
-  if(m==="paint")return !!systemAt(p.y);
+  if(m==="white")return true;
+  if(m==="hl")return !systemAt(p.y);
+  if(m==="paint")return false;
   if(m==="move"){var sel=selected();if(sel&&BOXED[sel.type]&&nearHandle(sel,p))return true;return !!hit(p);}
   return false;
 }
@@ -903,6 +945,7 @@ cv.addEventListener("touchstart",function(e){
 },{passive:false});
 cv.addEventListener("pointerdown",function(e){
   if(e.button!==undefined&&e.button!==0)return;
+  $("tip").classList.remove("show");
   var p=pt(e),m=mode();
   if(m==="move"){
     var sel=selected();
@@ -1019,7 +1062,7 @@ function placeSticker(p,st){
     var ash=s.bottom-s.top,up=y<s.bottom+ash*0.3;
     ctx.font=fnt(sz);
     var atw=ctx.measureText(st).width,ax=p.x-atw/2,ah=sz*1.1,gapA=sz*0.9;
-    var ay=quietLane(s,ax,atw,ah,up);
+    var asp=freeSpot(s,ax,atw,ah,up),ay=asp.y;ax=asp.x;
     if(up&&ay+ah>y-gapA)ay=y-gapA-ah;
     if(!up&&ay<y+gapA)ay=y+gapA;
     it={type:"note",x:ax,y:ay,text:st,color:"auto",s:1,arrow:{x:p.x,y:y}};
@@ -1042,13 +1085,10 @@ function placeSticker(p,st){
         it={type:"hair",dir:st,x:x,y:quietLane(s,x,w,h,above),w:w,h:h,color:"auto"};
       }else{
         ctx.font=fnt(sz);
-        var tw=ctx.measureText(st).width,ty=quietLane(s,x,tw,sz*1.1,above);
-        /* 같은 자리에 이미 붙은 스티커가 있으면 그 오른쪽에 잇는다 */
-        S.items.filter(function(o){return o.type==="note"&&Math.abs(o.y-ty)<sz*0.9;}).sort(function(a,b){return a.x-b.x;}).forEach(function(o){
-          ctx.font=fnt(sz*(o.s||1));var ow=ctx.measureText(o.text).width;
-          if(o.x<=x+sz*0.3&&o.x+ow>x-sz*0.2){x=o.x+ow+sz*0.6;ty=o.y;}
-        });
-        it={type:"note",x:x,y:ty,text:st,color:"auto",s:1};
+        /* 가사·코드·다른 스티커를 덮지 않는 빈자리에 붙인다. 빈자리가 그 마디에서 멀면 화살표로 마디를 가리킨다 */
+        var tw=ctx.measureText(st).width,sp=freeSpot(s,x,tw,sz*1.1,above);
+        it={type:"note",x:sp.x,y:sp.y,text:st,color:"auto",s:1};
+        if(Math.abs(sp.x-x)>sh*2.6)it.arrow={x:x+sh*0.15,y:above?s.top-sh*0.08:s.bottom+sh*0.08};
       }
     }
   }
@@ -1063,7 +1103,12 @@ function toggleCue(i,text){
 }
 
 /* ---------- 화면 구성 ---------- */
-function setTip(t){$("tip").textContent=t;}
+var tipTimer=0;
+function setTip(t){
+  var e=$("tip");e.textContent=t||"";clearTimeout(tipTimer);
+  if(!t){e.classList.remove("show");return;}
+  e.classList.add("show");tipTimer=setTimeout(function(){e.classList.remove("show");},Math.min(9000,3500+t.length*45));
+}
 function press(nodes,fn){Array.prototype.forEach.call(nodes,function(n){n.setAttribute("aria-pressed",String(!!fn(n)));});}
 function refreshMode(){
   var m=mode();
@@ -1073,11 +1118,17 @@ function refreshMode(){
   $("paintRow").hidden=!(m==="paint"||m==="hl");
   press(document.querySelectorAll("[data-sub5]"),function(b){return b.dataset.sub5===sub5;});
   cv.style.cursor=m==="move"?"default":(m==="pick"?"pointer":"crosshair");
+  /* 칠하기·형광펜은 가로로 끄는 동작이라, 세로로 밀면 화면이 그대로 내려가게 둔다 */
+  cv.style.touchAction=(m==="paint"||m==="hl")?"pan-y":"";
   setTip(m==="pick"?TIPS["pick"+step]:(step===6&&!moveOn&&!eraseOn&&!paintOn?TIPS.out:TIPS[m]));
 }
 function setStep(n){
   step=n;moveOn=false;eraseOn=false;paintOn=false;
-  Array.prototype.forEach.call(document.querySelectorAll(".stepbtn"),function(b){b.setAttribute("aria-selected",String(Number(b.dataset.step)===n));});
+  Array.prototype.forEach.call(document.querySelectorAll(".stepbtn"),function(b){
+    var on=Number(b.dataset.step)===n;b.setAttribute("aria-selected",String(on));
+    if(on)$("railNow").textContent=b.textContent.replace(/^(\d)/,"$1 ");
+  });
+  railOpen(false);
   for(var i=1;i<=6;i++)$("st"+i).hidden=i!==n;
   $("entryRow").hidden=!(n===2||n===3);
   var lead=n===6&&exportKind==="lead";
@@ -1088,16 +1139,10 @@ function setStep(n){
 Array.prototype.forEach.call(document.querySelectorAll(".stepbtn"),function(b){b.addEventListener("click",function(){setStep(Number(b.dataset.step));});});
 $("moveBtn").addEventListener("click",function(){moveOn=!moveOn;eraseOn=false;paintOn=false;refreshMode();render();});
 $("eraseBtn").addEventListener("click",function(){eraseOn=!eraseOn;moveOn=false;paintOn=false;selId=null;refreshMode();render();});
-/* 화면을 내려 도구가 위에 붙으면 설명 줄을 숨겨 높이를 줄인다 */
-window.addEventListener("scroll",function(){
-  document.querySelector(".tools").classList.toggle("stuck",$("stickMark").getBoundingClientRect().top<-4);
-},{passive:true});
+function railOpen(o){$("rail").classList.toggle("open",o);$("railTab").setAttribute("aria-expanded",String(o));}
+$("railTab").addEventListener("click",function(e){e.stopPropagation();railOpen(true);});
+document.addEventListener("pointerdown",function(e){if($("rail").classList.contains("open")&&!$("rail").contains(e.target))railOpen(false);});
 $("moreBtn").addEventListener("click",function(){var o=$("more").hidden;$("more").hidden=!o;this.setAttribute("aria-expanded",String(o));});
-$("foldBtn").addEventListener("click",function(){
-  var f=!document.querySelector(".tools").classList.contains("folded");
-  document.querySelector(".tools").classList.toggle("folded",f);
-  this.setAttribute("aria-expanded",String(!f));this.textContent=f?"도구 펴기 ▼":"접기 ▲";
-});
 $("paintBtn").addEventListener("click",function(){paintOn=!paintOn;moveOn=false;eraseOn=false;selId=null;refreshMode();render();});
 Array.prototype.forEach.call(document.querySelectorAll("[data-sub5]"),function(b){b.addEventListener("click",function(){sub5=b.dataset.sub5;moveOn=false;eraseOn=false;paintOn=false;refreshMode();});});
 
@@ -1740,7 +1785,11 @@ function runAnalysis(list){
     if(i>=list.length||stopAll)return Promise.resolve();
     var d=list[i++];
     st.textContent=(list.length>1?(i+"/"+list.length+"번째 곡. "):"")+"악보를 읽는 중입니다. 1~2분 걸릴 수 있습니다.";
-    return analyzeDoc(d).then(function(msg){done++;last=msg;syncInputs();refreshSongs();refreshAll(true);return next();});
+    return analyzeDoc(d).then(function(msg){
+      done++;last=msg;syncInputs();refreshSongs();refreshAll(true);
+      if(docs[cur]===d&&step===1)setStep(2);
+      return next();
+    });
   }
   next().then(function(){
     st.textContent=list.length>1?(done+"곡을 분석했습니다. 곡마다 구간 내용을 펼쳐 코드, 가사, 절 수를 확인하세요."):last;
