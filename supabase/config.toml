@@ -1,0 +1,4 @@
+project_id = "songlist"
+
+[functions.conti-analyze]
+verify_jwt = false
