@@ -28,6 +28,47 @@ function bytesToB64(u: Uint8Array): string {
 }
 function str(v: unknown, n: number): string { return typeof v === "string" ? v.slice(0, n) : ""; }
 
+/* 가사 맞추기: 악보에서 읽은 가사를 웹 검색으로 찾은 가사와 대조해 잘못 읽은 글자만 고친다.
+   줄 나눔과 줄 수는 악보 그대로 둔다. 찾지 못하면 그대로 돌려준다 */
+// deno-lint-ignore no-explicit-any
+async function lyricsFix(b: any): Promise<[number, unknown]> {
+  const KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
+  const title = str(b.title, 80), secs = b.sections;
+  if (!title || !secs || typeof secs !== "object" || JSON.stringify(secs).length > 20_000) return [400, { error: "bad_request" }];
+  const prompt =
+    "Korean worship song title: " + title + (b.alt ? " (also known as " + str(b.alt, 80) + ")" : "") + "\n" +
+    "These lyrics were read by OCR from a printed sheet, so some syllables may be misread. Search the web for the official lyrics of this song and correct ONLY misread or missing characters.\n" +
+    "Input JSON: sections -> list of verses -> list of lines (one line per printed staff system):\n" + JSON.stringify(secs) + "\n\n" +
+    "Rules: keep exactly the same sections, the same number of verses and the same number of lines in each, in the same order; never move words between lines, never merge or split lines, never add lines. " +
+    "Use natural Korean word spacing. If you cannot find this song with confidence, or the sheet clearly uses a different version, return the input unchanged and set found to false.\n" +
+    'Reply with ONLY one JSON object: {"found":boolean,"source":string|null,"sections":{...same shape as input...}}';
+  // deno-lint-ignore no-explicit-any
+  const messages: any[] = [{ role: "user", content: prompt }];
+  // deno-lint-ignore no-explicit-any
+  let j: any = null;
+  for (let turn = 0; turn < 3; turn++) {
+    const r = await fetch(API, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 6000, messages,
+        tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 3, user_location: { type: "approximate", country: "KR" } }] }),
+    });
+    j = await r.json().catch(() => null);
+    if (!r.ok) {
+      const m = String(j?.error?.message || "");
+      console.error("lyrics", r.status, m.slice(0, 200));
+      return [r.status === 429 ? 429 : 502, { error: /web search/i.test(m) ? "search_disabled" : /credit|limit/i.test(m) ? "no_credit" : "upstream" }];
+    }
+    if (j.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: j.content });
+  }
+  // deno-lint-ignore no-explicit-any
+  const text = (j?.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
+  const a = text.indexOf("{"), z = text.lastIndexOf("}");
+  if (a < 0 || z <= a) return [200, { found: false }];
+  try { return [200, JSON.parse(text.slice(a, z + 1))]; } catch { return [200, { found: false }]; }
+}
+
 /* 보관함. 성공하면 [상태코드, 내용]을 돌려준다 */
 // deno-lint-ignore no-explicit-any
 async function library(action: string, b: any): Promise<[number, unknown]> {
@@ -118,6 +159,10 @@ Deno.serve(async (req) => {
     return out(401, { error: "bad_pass" });
   }
   if (body.check === true) return out(200, { ok: true }); // 입장 화면의 암호 확인만
+  if (body.action === "lyrics") {
+    try { const [st, res] = await lyricsFix(body); return out(st, res); }
+    catch (e) { console.error("lyrics", e); return out(502, { error: "server" }); }
+  }
   if (typeof body.action === "string") {
     try { const [st, res] = await library(body.action, body); return out(st, res); }
     catch (e) { console.error("library", e); return out(502, { error: "server" }); }

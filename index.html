@@ -129,6 +129,8 @@ button{cursor:pointer}
 <details class="panel secs" id="secsBox" open>
   <summary>구간 내용 확인·수정 (절 수, 마디 수, 코드, 가사)</summary>
   <div id="secList"></div>
+  <button class="tb secdone" id="lyrFix" hidden>가사를 웹에서 찾아 맞추기</button>
+  <p class="status" id="lyrMsg" aria-live="polite"></p>
   <button class="tb strong secdone" id="secDone">구간 확인 완료 → 송폼 편집</button>
 </details>
 
@@ -1671,6 +1673,43 @@ if(STANDALONE){
     if(docs.some(isDirty)){e.preventDefault();e.returnValue="";}
   });
 }
+/* 가사 맞추기(웹 주소에서만): 악보에서 읽은 가사를 서버가 웹 검색한 가사와 대조해 잘못 읽은 글자만 고친다 */
+function lyricsFixDoc(d){
+  if(!STANDALONE||docs.indexOf(d)<0)return Promise.resolve("");
+  var req=withDoc(d,function(){
+    var o={};secKeys().forEach(function(k){var sc=S.secs[k];if(sc&&!isInst(k)&&sc.lyrics&&sc.lyrics.some(function(v){return v.some(function(l){return l;});}))o[k]=sc.lyrics;});
+    return {title:S.title,sections:o};
+  });
+  if(!req.title||!Object.keys(req.sections).length)return Promise.resolve("가사가 없어 맞출 것이 없습니다.");
+  return api({action:"lyrics",title:req.title,sections:req.sections}).then(function(j){
+    if(!j||!j.found||!j.sections)return "웹에서 이 곡의 가사를 확실히 찾지 못해 악보에서 읽은 대로 두었습니다.";
+    if(docs.indexOf(d)<0)return "";
+    var n=0;
+    withDoc(d,function(){
+      pushUndo();
+      Object.keys(req.sections).forEach(function(k){
+        var nv=j.sections[k],sc=S.secs[k];if(!Array.isArray(nv)||!sc)return;
+        sc.lyrics.forEach(function(v,vi){
+          var nl=nv[vi];if(!Array.isArray(nl)||nl.length!==v.length)return;
+          v.forEach(function(l,li){var t=String(nl[li]==null?"":nl[li]).trim().slice(0,200);if(t&&t!==l){v[li]=t;n++;}});
+        });
+      });
+    });
+    return n?"웹 가사와 대조해 "+n+"줄을 고쳤습니다"+(j.source?" (참고: "+String(j.source).slice(0,60)+")":"")+". 틀리게 고쳤으면 되돌리기를 누르세요.":"웹 가사와 대조했고, 고칠 곳이 없었습니다.";
+  },function(e){
+    var c=e&&e.code;
+    return c==="search_disabled"?"웹 검색이 꺼져 있어 가사를 맞추지 못했습니다(관리자 설정).":"가사를 맞추지 못했습니다. "+libError(e);
+  });
+}
+if(STANDALONE){
+  $("lyrFix").hidden=false;
+  $("lyrFix").addEventListener("click",function(){
+    var d=docs[cur];if(!d||d.example)return;
+    var b=this;b.disabled=true;$("lyrMsg").textContent="웹에서 가사를 찾는 중입니다. 20~40초 걸립니다.";
+    saveDoc(d);
+    lyricsFixDoc(d).then(function(m){$("lyrMsg").textContent=m;if(docs[cur]===d){loadDoc(d);refreshAll(true);}}).then(function(){b.disabled=false;});
+  });
+}
 /* 분석 통로: Claude 안에서는 플랫폼 기능, 밖에서는 직접 요청. maxSide는 보내기 전 줄일 긴 변 크기 */
 function engine(){
   if(STANDALONE){
@@ -1853,8 +1892,13 @@ function runAnalysis(list){
     var d=list[i++];
     st.textContent=(list.length>1?(i+"/"+list.length+"번째 곡. "):"")+"악보를 읽는 중입니다. 1~2분 걸릴 수 있습니다.";
     return analyzeDoc(d).then(function(msg){
+      if(!STANDALONE||stopAll)return msg;
+      if(docs[cur]===d)$("anStatus").textContent="분석했습니다. 웹에서 가사를 찾아 맞추는 중입니다…";
+      if(docs[cur]===d)saveDoc(d);
+      return lyricsFixDoc(d).then(function(m){return msg+" "+m;},function(){return msg;});
+    }).then(function(msg){
+      if(docs[cur]===d)loadDoc(d);
       done++;last=msg;syncInputs();refreshSongs();refreshAll(true);
-      if(docs[cur]===d&&step===1)setStep(2);
       return next();
     });
   }
