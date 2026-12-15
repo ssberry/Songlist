@@ -111,6 +111,7 @@ button{cursor:pointer}
   <label class="field f-bpm"><span>BPM</span><input class="inp" type="number" id="bpm" inputmode="numeric" min="20" max="300" placeholder="없으면 입력"></label>
   <label class="field f-key"><span>원키</span><select class="inp" id="fromKey"></select></label>
   <div class="f-an">
+    <button class="tb strong" id="formAdopt" hidden></button>
     <p class="status" id="anStatus" aria-live="polite">분석을 누르면 구간, 코드, 가사, 절 수, BPM을 악보에서 읽어 옵니다. 틀린 곳은 아래에서 고칠 수 있습니다.</p>
 </section>
 
@@ -1371,7 +1372,7 @@ function anReady(){
   $("analyzeAll").disabled=busy||!real;
 }
 function refreshSongs(){
-  anReady();
+  anReady();refreshAdopt();
   if($("lyrVers"))refreshLyrVers();
   var box=$("songChips"),chips=box.querySelectorAll(".songchip");
   if(chips.length!==docs.length){
@@ -1506,9 +1507,14 @@ function readTitle(d){
   var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(snap.base,0,0,snap.W,y1,0,0,c.width,c.height);
   return engine().then(function(eng){
     return toBlob(c,"image/jpeg",0.85).then(function(b){
-      return eng.json("This image is the top part of a Korean worship song sheet. Reply with ONLY one JSON object: "+
-        '{"title":string|null,"bpm":number|null}. title: the song title exactly as printed (usually the largest text), without composer, arranger, lyricist, key, tempo or web address. '+
-        "bpm: the tempo if printed (for example BPM65 or a quarter note = 90), else null.",[b],undefined);
+      return eng.json("This image is the top part of a Korean worship song sheet (everything above the first staff). Reply with ONLY one JSON object: "+
+        '{"title":string|null,"bpm":number|null,"form":{"tokens":[{"text":string,"cues":[string]}],"boxes":[[number,number,number,number]]}|null}.\n'+
+        "title: the song title exactly as printed (usually the largest text), without composer, arranger, lyricist, key, tempo or web address.\n"+
+        "bpm: the tempo if printed or handwritten (for example BPM65 or a quarter note = 90), else null.\n"+
+        "form: only if a team has already written a song form (the order of sections, printed in colour or handwritten, for example Intro4 - V1 - C - V2 - C - Tagx2 - C - 기도), else null. "+
+        "tokens: the parts in order, each as written (Intro4, V1, C, Cx2, Tagx2, PC, B, Outro, 기도 ...); write x for repeats, keep digits; a circled V is just V. "+
+        "cues: small notes written under or next to that part (band in, drum, pad, 1st ...), else []. Do not include chords written under Intro.\n"+
+        "boxes: rectangles [left,top,right,bottom] in a 0-1000 scale of this image's width and height that tightly cover ALL of that written song form, its cues, the chords written under it and a written BPM, but NOT the song title, composer or printed credits.",[b],undefined);
     });
   }).then(function(o){
     if(!o||docs.indexOf(d)<0)return;
@@ -1517,9 +1523,63 @@ function readTitle(d){
       if(t&&(S.title===d.fileTitle||!S.title)){S.title=t;ensureFonts(t);}
       if(!S.bpm&&o.bpm&&isFinite(Number(o.bpm)))S.bpm=String(Math.round(Number(o.bpm)));
     });
+    var f=o.form;
+    if(f&&Array.isArray(f.tokens)&&f.tokens.length){
+      d.foundForm={tokens:f.tokens.filter(function(t){return t&&typeof t.text==="string"&&t.text.trim();}).slice(0,30),
+        boxes:(Array.isArray(f.boxes)?f.boxes:[]).filter(function(b){return Array.isArray(b)&&b.length===4&&b.every(isFinite);}).slice(0,12).map(function(b){
+          return {x:b[0]/1000*snap.W,y:b[1]/1000*y1,w:(b[2]-b[0])/1000*snap.W,h:(b[3]-b[1])/1000*y1};
+        })};
+    }
     syncInputs();refreshSongs();render();
   });
 }
+
+/* 악보 위에 이미 적힌 송폼(인쇄나 손글씨)을 이 도구의 송폼으로 옮겨 쓰고, 원래 적힌 자리는 흰색으로 덮는다 */
+function parseFormToken(t){
+  var txt=String(t.text).trim().replace(/\s+/g,"").replace(/[×X]/g,"x").replace(/[()]/g,"");
+  var m=txt.match(/^([A-Za-z]+?)(\d*)(?:x(\d+|반복|∞))?$/i),e;
+  if(m){
+    var raw=m[1].toLowerCase(),map={v:"V",verse:"V",c:"C",chorus:"C",p:"P",pc:"P",pre:"P",prechorus:"P",b:"B",bridge:"B",tag:"Tag",ending:"Ending",end:"Ending",
+      intro:"Intro",inter:"Inter",interlude:"Inter",outro:"Outro"},key=map[raw];
+    if(key){
+      var num=m[2]?Number(m[2]):0;
+      e=newEntry(key,isInst(key)?0:num,false);
+      if(isInst(key)&&num)e.bars=num;
+      if(m[3])e.rep=/^\d+$/.test(m[3])?Math.min(9,Number(m[3])):"inf";
+    }
+  }
+  if(!e)e=newEntry(String(t.text).trim().slice(0,12),0,true);
+  (Array.isArray(t.cues)?t.cues:[]).forEach(function(c){
+    var hit=STICKERS.filter(function(x){return x.toLowerCase()===String(c).trim().toLowerCase();})[0];
+    if(hit&&e.cues.indexOf(hit)<0)e.cues.push(hit);
+  });
+  return e;
+}
+function formPreview(ff){return ff.tokens.map(function(t){return String(t.text).trim();}).join(" - ");}
+function refreshAdopt(){
+  var b=$("formAdopt"),d=docs[cur],ff=d&&d.foundForm;
+  b.hidden=!ff;
+  if(ff)b.textContent=(d.formAdopted?"다시 옮겨 쓰기: ":"악보 위 송폼 옮겨 쓰기: ")+formPreview(ff);
+}
+$("formAdopt").addEventListener("click",function(){
+  var d=docs[cur],ff=d&&d.foundForm;if(!ff)return;
+  pushUndo();
+  S.form=ff.tokens.map(parseFormToken);
+  S.form.forEach(function(e){if(!e.custom&&e.verse){var sc=sec(e.key);if(sc.verses<e.verse)sc.verses=e.verse;}});
+  /* 원래 적힌 송폼 자리를 흰색으로 덮는다(조금 넉넉하게). 제목과 겹치는 부분은 사람이 지우개로 손본다 */
+  S.items=S.items.filter(function(it){return !it.adopt;});
+  /* 첫 오선의 코드 줄까지 덮지 않도록 아래 끝을 자른다 */
+  var s0=systems[0],lim=s0?s0.top-(s0.bottom-s0.top)*1.7:imgH;
+  ff.boxes.forEach(function(r){
+    var px=Math.max(4,W*0.006);
+    if(r.y>=lim)return;
+    if(r.y+r.h+px>lim)r={x:r.x,y:r.y,w:r.w,h:Math.max(0,lim-px-r.y)};
+    S.items.push({id:nextId++,type:"white",adopt:true,x:Math.max(0,r.x-px),y:Math.max(0,r.y-px),w:Math.min(W,r.w+px*2),h:r.h+px*2});
+  });
+  d.formAdopted=true;selEntry=S.form.length-1;
+  refreshAll(false);refreshAdopt();setStep(2);
+  setTip("악보 위에 적힌 송폼을 옮겨 썼고, 원래 자리는 흰색으로 덮었습니다. 덜 덮였거나 제목까지 덮였으면 4번 메모의 흰색 덮기나 지우개로 고치세요.");
+});
 
 /* ---------- 분석 (Claude에게 악보 읽기 요청) ---------- */
 /* Claude 밖(일반 웹 주소)에서 열린 경우: 저장은 브라우저가 직접 하고, 분석은 팀 암호로 분석 서버에 맡긴다.
