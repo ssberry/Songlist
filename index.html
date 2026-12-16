@@ -148,9 +148,11 @@ button{cursor:pointer}
 }
 /* 단계 메뉴: 도구창 맨 앞의 버튼. 누르면 아래로 1~5 단계가 펼쳐진다 */
 .tools{position:sticky}
-.rail{position:relative;z-index:9;flex:0 0 auto}
-.railtab{display:flex;align-items:center;gap:6px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:7px 10px;font-weight:600;font-size:13px;white-space:nowrap;min-height:36px}
-.railtab i{font-style:normal;font-size:11px}
+.rail{position:fixed;left:6px;top:6px;z-index:20}
+.tools{padding-left:72px}
+.railtab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:60px;min-height:52px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:5px 4px;font-weight:600;font-size:12px;line-height:1.2;box-shadow:0 3px 12px rgba(20,30,50,.3)}
+.railtab i{font-style:normal;font-size:10px}
+#railNow{white-space:pre-line;text-align:center;word-break:keep-all}
 .rail .steps{display:none;position:fixed;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(20,30,50,.28);min-width:160px}
 .rail.open .steps{display:flex}
 .stepbtn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 14px 9px 10px;font-weight:500;white-space:nowrap;text-align:left;min-height:42px}
@@ -175,6 +177,17 @@ button{cursor:pointer}
 .w-s{width:64px}.w-m{width:130px}.w-l{width:190px}
 #entryRow{border-top:1px dashed var(--line);padding-top:6px}
 </style>
+<nav class="rail" id="rail" aria-label="작업 단계">
+  <button class="railtab" id="railTab" aria-expanded="false" aria-controls="railMenu"><span id="railNow">1 구간</span><i aria-hidden="true">▾</i></button>
+  <div class="steps" id="railMenu" role="tablist" aria-label="작업 단계">
+    <button class="stepbtn" role="tab" data-step="1" aria-selected="true"><b>1</b>구간</button>
+    <button class="stepbtn" role="tab" data-step="2" aria-selected="false"><b>2</b>송폼 편집</button>
+    <button class="stepbtn" role="tab" data-step="3" aria-selected="false" hidden><b>3</b>반복·마디</button>
+    <button class="stepbtn" role="tab" data-step="4" aria-selected="false"><b>3</b>세션</button>
+    <button class="stepbtn" role="tab" data-step="5" aria-selected="false"><b>4</b>메모</button>
+    <button class="stepbtn" role="tab" data-step="6" aria-selected="false"><b>5</b>내보내기</button>
+  </div>
+</nav>
 <section class="panel tools" aria-label="도구">
   <div id="st1">
     <div class="row">
@@ -254,17 +267,7 @@ button{cursor:pointer}
   </div>
 
   <div class="row" id="miniRow">
-    <nav class="rail" id="rail" aria-label="작업 단계">
-  <button class="railtab" id="railTab" aria-expanded="false" aria-controls="railMenu"><span id="railNow">1 구간</span><i aria-hidden="true">▾</i></button>
-  <div class="steps" id="railMenu" role="tablist" aria-label="작업 단계">
-    <button class="stepbtn" role="tab" data-step="1" aria-selected="true"><b>1</b>구간</button>
-    <button class="stepbtn" role="tab" data-step="2" aria-selected="false"><b>2</b>송폼 편집</button>
-    <button class="stepbtn" role="tab" data-step="3" aria-selected="false" hidden><b>3</b>반복·마디</button>
-    <button class="stepbtn" role="tab" data-step="4" aria-selected="false"><b>3</b>세션</button>
-    <button class="stepbtn" role="tab" data-step="5" aria-selected="false"><b>4</b>메모</button>
-    <button class="stepbtn" role="tab" data-step="6" aria-selected="false"><b>5</b>내보내기</button>
-  </div>
-</nav>
+    
     <button class="tb" id="moveBtn" aria-pressed="false">이동</button>
     <button class="tb" id="eraseBtn" aria-pressed="false">지우개</button>
     <button class="tb strong" id="eraseDo" hidden disabled>지우기</button>
@@ -1174,7 +1177,7 @@ function setStep(n){
   step=n;moveOn=false;eraseOn=false;paintOn=false;
   Array.prototype.forEach.call(document.querySelectorAll(".stepbtn"),function(b){
     var on=Number(b.dataset.step)===n;b.setAttribute("aria-selected",String(on));
-    if(on)$("railNow").textContent=b.textContent.replace(/^(\d)/,"$1 ");
+    if(on)$("railNow").textContent=b.textContent.replace(/^(\d)/,"$1\n");
   });
   railOpen(false);pendPt=null;pendTok=null;eraseSel=null;if($("eraseDo"))refreshEraseBtn();
   if(n===3)n=step=2;
@@ -1398,9 +1401,13 @@ function refreshAll(force){refreshSecList(force);if(step===2)refreshFormBtns();r
 
 /* ---------- 곡 탭 ---------- */
 function anReady(){
-  var real=docs.some(function(d){return !d.example;}),busy=!$("stopAn").hidden;
-  $("analyze").disabled=busy||!(docs[cur]&&!docs[cur].example);
-  $("analyzeAll").disabled=busy||!real;
+  var real=docs.some(function(d){return !d.example;}),busy=!$("stopAn").hidden||docs.some(function(d){return d.analyzing;});
+  var d=docs[cur],done=!!(d&&!d.example&&d.analyzed);
+  $("analyze").disabled=busy||done||!(d&&!d.example);
+  $("analyze").textContent=busy&&d&&d.analyzing?"분석 중…":done?"분석 완료":"이 곡 분석";
+  var left=docs.filter(function(x){return !x.example&&!x.analyzed;}).length;
+  $("analyzeAll").disabled=busy||!left;
+  $("analyzeAll").textContent=left?"전체 분석":"전체 분석 완료";
   document.querySelector(".f-load").classList.toggle("loaded",real);
 }
 function refreshSongs(){
@@ -2010,6 +2017,8 @@ function runAnalysis(list){
   function next(){
     if(i>=list.length||stopAll)return Promise.resolve();
     var d=list[i++];
+    if(d.analyzed)return next();
+    d.analyzing=true;anReady();
     st.textContent=(list.length>1?(i+"/"+list.length+"번째 곡. "):"")+"악보를 읽는 중입니다. 1~2분 걸릴 수 있습니다.";
     return analyzeDoc(d).then(function(msg){
       if(!STANDALONE||stopAll)return msg;
@@ -2017,6 +2026,7 @@ function runAnalysis(list){
       if(docs[cur]===d)saveDoc(d);
       return lyricsFixDoc(d).then(function(m){return msg+" "+m;},function(){return msg;});
     }).then(function(msg){
+      d.analyzing=false;
       if(docs[cur]===d)loadDoc(d);
       done++;last=msg;syncInputs();refreshSongs();refreshAll(true);
       return next();
@@ -2027,14 +2037,15 @@ function runAnalysis(list){
     if(done)$("secsBox").open=true;
   },function(e){
     st.textContent=(list.length>1&&done?(done+"곡까지 분석했습니다. "):"")+analysisError(e);
-  }).then(function(){$("stopAn").hidden=true;abortCtl=null;anReady();});
+  }).then(function(){list.forEach(function(d){d.analyzing=false;});$("stopAn").hidden=true;abortCtl=null;anReady();});
 }
 $("analyze").addEventListener("click",function(){
   if(!docs[cur]||docs[cur].example){$("anStatus").textContent="악보를 먼저 불러오세요. 예시 악보는 분석하지 않습니다.";return;}
+  if(docs[cur].analyzed||docs[cur].analyzing)return;
   runAnalysis([docs[cur]]);
 });
 $("analyzeAll").addEventListener("click",function(){
-  var list=docs.filter(function(d){return !d.analyzed&&!d.example;});
+  var list=docs.filter(function(d){return !d.analyzed&&!d.analyzing&&!d.example;});
   if(!list.length){$("anStatus").textContent="모든 곡을 이미 분석했습니다. 다시 읽으려면 곡을 고르고 이 곡 분석을 누르세요.";return;}
   runAnalysis(list);
 });
