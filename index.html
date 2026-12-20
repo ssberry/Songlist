@@ -109,7 +109,7 @@ button{cursor:pointer}
 
 <section class="panel info" aria-label="곡 정보">
   <div class="f-load">
-    <label class="filebtn">악보 불러오기<input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+    <label class="filebtn">악보 불러오기<input type="file" id="file" accept="image/png,image/jpeg,image/webp,.json,application/json" multiple></label>
     <button class="tb strong anbtn" id="analyze" disabled>이 곡 분석</button>
     <button class="tb strong anbtn" id="analyzeAll" hidden disabled>전체 분석</button>
     <button class="tb anbtn" id="stopAn" hidden>분석 중지</button>
@@ -1539,9 +1539,51 @@ function readImage(f){
     im.src=url;
   });
 }
+/* 작업 묶음 파일(.json) 가져오기: 다른 곳에서 미리 작업한 곡(악보 이미지 + 구간·송폼·스티커 상태)을 그대로 연다.
+   모양: {"conti":1,"songs":[{"title":..,"image":"<JPEG base64>","state":{..}}]}. 웹 주소에서는 가져온 곡을 바로 보관함에 저장한다 */
+function importPacks(packs){
+  var first=-1,n=0,bad=0;
+  return packs.reduce(function(p,f){
+    return p.then(function(){return f.text();}).then(function(t){
+      var j=JSON.parse(t),songs=j&&j.conti&&Array.isArray(j.songs)?j.songs:[];
+      if(!songs.length)throw 0;
+      return songs.reduce(function(q,sg){
+        return q.then(function(){
+          var b64=String(sg.image||"").replace(/^data:[^,]*,/,""),bin=atob(b64),u=new Uint8Array(bin.length);
+          for(var k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
+          return readImage(new Blob([u],{type:"image/jpeg"}));
+        }).then(function(c){
+          if(docs.length===1&&docs[0].example){docs=[];cur=-1;}
+          openDoc(c,sg.title||"",false);
+          var o=sg.state||{};
+          if(o.pad)S.pad=o.pad;S.bpm=o.bpm||"";S.title=o.title||sg.title||"";S.key=o.key||"";S.toKey=o.toKey||"";S.fscale=o.fscale||1;
+          S.form=o.form||[];S.secs=o.secs||{};S.items=o.items||[];
+          S.items.forEach(function(it){if(it.id>=nextId)nextId=it.id+1;});
+          var d=docs[cur];d.analyzed=true;d.savedSig=null;saveDoc(d);
+          if(first<0)first=cur;n++;
+          ensureFonts(S.title+JSON.stringify(S.form));
+        },function(){bad++;});
+      },Promise.resolve());
+    }).catch(function(){bad++;});
+  },Promise.resolve()).then(function(){
+    if(!n){$("anStatus").textContent="작업 묶음 파일을 열 수 없습니다.";return;}
+    cur=-1;showDoc(first);setStep(2);
+    $("anStatus").textContent="작업해 둔 "+n+"곡을 가져왔습니다."+(bad?" 열지 못한 것 "+bad+"개는 건너뛰었습니다.":"")+(STANDALONE?" 보관함에 저장하는 중입니다…":"");
+    if(STANDALONE)return libSaveAll(true).then(function(){
+      var left=docs.filter(function(d){return !d.example&&!d.dbId;}).length;
+      $("anStatus").textContent=left?("가져온 곡 중 "+left+"곡을 보관함에 저장하지 못했습니다. 보관함에 저장을 다시 눌러 주세요."):("작업해 둔 "+n+"곡을 가져와 보관함에 저장했습니다. 곡 버튼으로 오가며 이어서 작업하세요.");
+    });
+  });
+}
 $("file").addEventListener("change",function(){
   var files=Array.prototype.slice.call(this.files||[]);this.value="";
   if(!files.length)return;
+  var packs=files.filter(function(f){return /\.json$/i.test(f.name)||f.type==="application/json";});
+  if(packs.length){
+    files=files.filter(function(f){return packs.indexOf(f)<0;});
+    if(!files.length){importPacks(packs);return;}
+    importPacks(packs);
+  }
   if(docs.length===1&&docs[0].example){docs=[];cur=-1;}
   var first=docs.length,bad=0;
   files.reduce(function(p,f){
