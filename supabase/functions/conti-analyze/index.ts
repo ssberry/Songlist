@@ -82,6 +82,70 @@ async function lyricsFix(b: any): Promise<[number, unknown]> {
   try { return [200, JSON.parse(text.slice(a, z + 1))]; } catch { return [200, { found: false }]; }
 }
 
+/* 유튜브로 송폼 읽기: Gemini API는 공개 유튜브 영상의 소리와 화면을 직접 분석한다(Claude는 소리를 못 듣는다).
+   악보에서 읽은 구간별 가사를 같이 주고, 영상에서 실제로 부른 순서를 받아 온다 */
+const GEMINI_URL = Deno.env.get("GEMINI_URL") || "https://generativelanguage.googleapis.com/v1beta/interactions";
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.8-flash";
+// deno-lint-ignore no-explicit-any
+async function youtubeForm(b: any): Promise<[number, unknown]> {
+  const GKEY = Deno.env.get("GEMINI_API_KEY");
+  if (!GKEY) return [500, { error: "no_gemini" }];
+  const m = String(b.url || "").match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|live|embed)\/)([A-Za-z0-9_-]{11})/);
+  if (!m) return [400, { error: "bad_url" }];
+  const uri = "https://www.youtube.com/watch?v=" + m[1];
+  const secs = b.sections && typeof b.sections === "object" && JSON.stringify(b.sections).length <= 20_000 ? b.sections : {};
+  const start = Math.max(0, Math.floor(Number(b.start) || 0)), span = 600;
+  const mmss = (t: number) => Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
+  const prompt =
+    "Listen to this worship song video and report its song form: the order of sections as actually performed.\n" +
+    "Song title: " + (str(b.title, 80) || "(unknown)") + ".\n" +
+    (start ? "The video holds several songs. This song starts at about " + mmss(start) + ". Analyse only this one song, from there until it ends (stop when the next song or talking begins).\n" : "") +
+    (Object.keys(secs).length
+      ? "Sections and lyrics from the team's sheet (section -> verses -> lines). Match what is sung to these to name each part and its verse number:\n" + JSON.stringify(secs) + "\n"
+      : "No sheet lyrics are available; name the parts from the music itself.\n") +
+    "Section names you may use: Intro, V (verse), P (pre-chorus), C (chorus), B (bridge), Tag, Inter (instrumental between sung parts), Outro, Ending.\n" +
+    "Rules:\n" +
+    "- List every part in order, including each repeat as its own item (a chorus sung twice in a row is two C items).\n" +
+    "- verse: for sung parts with several verses, which verse's lyrics were sung (1, 2, ...); otherwise null.\n" +
+    "- start and end: seconds from the beginning of the video.\n" +
+    "- bars: for Intro, Inter and Outro, count the bars played; null for sung parts.\n" +
+    "- bpm: the tempo in beats per minute if you can tell, else null.\n" +
+    "- If the video is not this song, or you cannot hear it, set found to false.\n" +
+    'Reply with ONLY one JSON object: {"found":boolean,"bpm":number|null,"parts":[{"section":string,"verse":number|null,"start":number,"end":number,"bars":number|null}]}';
+  // deno-lint-ignore no-explicit-any
+  const call = (clip: boolean): Promise<Response> => {
+    // deno-lint-ignore no-explicit-any
+    const video: any = { type: "video", uri };
+    if (clip) video.processing = { type: "static", start_offset: start, end_offset: start + span };
+    return fetch(GEMINI_URL, {
+      method: "POST", signal: AbortSignal.timeout(135_000),
+      headers: { "content-type": "application/json", "x-goog-api-key": GKEY },
+      body: JSON.stringify({ model: GEMINI_MODEL, input: [video, { type: "text", text: prompt }] }),
+    });
+  };
+  let r: Response;
+  try {
+    r = await call(start > 0);
+    if (r.status === 400 && start > 0) r = await call(false); // 잘라 보내기가 안 되면 통째로 보내고 시작 시각은 지시문으로만
+  } catch (e) { console.error("gemini", e); return [504, { error: "yt_timeout" }]; }
+  // deno-lint-ignore no-explicit-any
+  const j: any = await r.json().catch(() => null);
+  if (!r.ok) {
+    const msg = String(j?.error?.message || "");
+    console.error("gemini", r.status, msg.slice(0, 300));
+    return [r.status === 429 ? 429 : 502, { error: r.status === 429 ? "yt_quota" : /private|unlisted|unavailable|not (?:available|found|public)/i.test(msg) ? "yt_private" : r.status === 401 || r.status === 403 ? "gemini_key" : "yt_failed" }];
+  }
+  let text = typeof j?.output_text === "string" ? j.output_text : "";
+  // deno-lint-ignore no-explicit-any
+  const grab = (c: any) => { if (c && c.type === "text" && typeof c.text === "string") text += c.text; };
+  // deno-lint-ignore no-explicit-any
+  if (!text) for (const st of (Array.isArray(j?.steps) ? j.steps : [])) (Array.isArray(st?.content) ? st.content : []).forEach(grab);
+  if (!text) (Array.isArray(j?.outputs) ? j.outputs : []).forEach(grab);
+  const a = text.indexOf("{"), z = text.lastIndexOf("}");
+  if (a < 0 || z <= a) { console.error("gemini shape", JSON.stringify(j).slice(0, 300)); return [200, { found: false }]; }
+  try { return [200, JSON.parse(text.slice(a, z + 1))]; } catch { return [200, { found: false }]; }
+}
+
 /* 보관함. 성공하면 [상태코드, 내용]을 돌려준다 */
 // deno-lint-ignore no-explicit-any
 async function library(action: string, b: any): Promise<[number, unknown]> {
@@ -175,6 +239,10 @@ Deno.serve(async (req) => {
   if (body.action === "lyrics") {
     try { const [st, res] = await lyricsFix(body); return out(st, res); }
     catch (e) { console.error("lyrics", e); return out(502, { error: "server" }); }
+  }
+  if (body.action === "youtube") {
+    try { const [st, res] = await youtubeForm(body); return out(st, res); }
+    catch (e) { console.error("youtube", e); return out(502, { error: "server" }); }
   }
   if (typeof body.action === "string") {
     try { const [st, res] = await library(body.action, body); return out(st, res); }
