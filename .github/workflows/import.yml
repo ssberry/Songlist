@@ -1,0 +1,39 @@
+name: 보관함에 넣기
+
+# import/ 폴더에 올라온 암호화된 작업 묶음을 풀어 보관함에 넣는다.
+# 묶음은 이 저장소의 Secrets로만 풀 수 있다. 풀린 악보는 실행기 안에만 있고 기록에 찍히지 않는다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "import/**"
+
+concurrency:
+  group: import-pack
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SERVER: https://hltgpfjqdtvmmitococf.supabase.co/functions/v1/conti-analyze
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      TEAM_PASS: ${{ secrets.TEAM_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 준비
+        run: python3 -c "import cryptography" 2>/dev/null || pip install --quiet cryptography
+      - name: 공개키
+        run: python3 tools/import_pack.py pubkey
+      - name: 넣기
+        run: |
+          shopt -s nullglob
+          packs=(import/*.bin)
+          if [ ${#packs[@]} -eq 0 ]; then echo "넣을 묶음이 없습니다"; exit 0; fi
+          python3 tools/import_pack.py import "${packs[@]}"

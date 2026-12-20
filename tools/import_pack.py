@@ -1,0 +1,102 @@
+"""보관함 넣기 통로.
+
+공개 저장소에는 악보를 올리지 않는다. 그래서 작업 묶음(악보 이미지 + 편집 상태)은 암호화해서만 올리고,
+GitHub Actions가 저장소 Secrets로 풀어서 분석 서버(conti-analyze)를 통해 보관함에 넣는다.
+
+- 푸는 열쇠(개인키)는 Secrets에서 매번 계산한다. 어디에도 저장하지 않는다.
+- 잠그는 열쇠(공개키)는 실행 기록에 찍힌다. 공개돼도 풀 수는 없다.
+
+쓰임:
+  python tools/import_pack.py pubkey                 # 공개키 출력 (Actions 안에서)
+  python tools/import_pack.py import import/*.bin    # 풀어서 보관함에 넣기 (Actions 안에서)
+  python tools/import_pack.py seal <공개키> <묶음.json> <출력.bin>   # 잠그기 (어디서나)
+"""
+import base64, gzip, hashlib, json, os, sys, urllib.request, urllib.error
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes, serialization
+
+MAGIC = b"CONTI1"
+RAW = serialization.Encoding.Raw, serialization.PublicFormat.Raw
+
+
+def private_key():
+    seed = "|".join(os.environ.get(n, "") for n in ("SUPABASE_ACCESS_TOKEN", "ANTHROPIC_API_KEY"))
+    if len(seed) < 40:
+        sys.exit("Secrets가 없습니다")
+    return X25519PrivateKey.from_private_bytes(hashlib.sha256(("conti-import|" + seed).encode()).digest())
+
+
+def derive(shared, eph_pub, pub):
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"conti-import" + eph_pub + pub).derive(shared)
+
+
+def seal(pub_b64, src, dst):
+    pub = base64.b64decode(pub_b64)
+    eph = X25519PrivateKey.generate()
+    eph_pub = eph.public_key().public_bytes(*RAW)
+    key = derive(eph.exchange(X25519PublicKey.from_public_bytes(pub)), eph_pub, pub)
+    nonce = os.urandom(12)
+    data = gzip.compress(open(src, "rb").read())
+    open(dst, "wb").write(MAGIC + eph_pub + nonce + ChaCha20Poly1305(key).encrypt(nonce, data, MAGIC))
+
+
+def unseal(path):
+    b = open(path, "rb").read()
+    if b[:6] != MAGIC:
+        raise ValueError("형식이 다릅니다")
+    eph_pub, nonce, ct = b[6:38], b[38:50], b[50:]
+    priv = private_key()
+    pub = priv.public_key().public_bytes(*RAW)
+    key = derive(priv.exchange(X25519PublicKey.from_public_bytes(eph_pub)), eph_pub, pub)
+    return json.loads(gzip.decompress(ChaCha20Poly1305(key).decrypt(nonce, ct, MAGIC)))
+
+
+def call(body):
+    body["pass"] = os.environ["TEAM_PASS"]
+    req = urllib.request.Request(os.environ["SERVER"], data=json.dumps(body).encode(), headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return {"error": "%s %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}
+
+
+def do_import(paths):
+    have = call({"action": "list"})
+    if "error" in have:
+        sys.exit("보관함 목록을 읽지 못했습니다: %s" % have["error"])
+    by_title = {s["title"]: s["id"] for s in have.get("songs", [])}
+    fail = 0
+    for p in paths:
+        pack = unseal(p)
+        for sg in pack.get("songs", []):
+            st = sg.get("state") or {}
+            body = {"action": "save", "title": sg.get("title", ""), "key": st.get("key", ""), "bpm": st.get("bpm", ""), "state": st}
+            old = by_title.get(body["title"])
+            if old:
+                body["id"] = old  # 같은 제목이 이미 있으면 편집 상태만 바꾼다(악보 이미지는 그대로)
+            else:
+                body["image"] = sg["image"]
+            r = call(body)
+            n = len(st.get("items", []))
+            if "error" in r:
+                fail += 1
+                print("::error title=넣지 못함::%s: %s" % (body["title"], r["error"]))
+            else:
+                by_title[body["title"]] = r["id"]
+                print("::notice title=%s::%s (표시 %d개)" % ("고쳐 넣음" if old else "새로 넣음", body["title"], n))
+    sys.exit(1 if fail else 0)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "pubkey":
+        print("CONTI_PUBKEY=" + base64.b64encode(private_key().public_key().public_bytes(*RAW)).decode())
+    elif cmd == "import":
+        do_import(sys.argv[2:])
+    elif cmd == "seal":
+        seal(sys.argv[2], sys.argv[3], sys.argv[4])
+    else:
+        sys.exit(__doc__)
