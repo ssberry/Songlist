@@ -2285,13 +2285,14 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-kind]"),function(b
   });
 });
 function fileName(ext){
-  var kind=exportKind==="lead"?"리드시트":"콘티";
-  if(scope==="all"){
-    var n=new Date(),z=function(x){return (x<10?"0":"")+x;};
-    return kind+" "+n.getFullYear()+"-"+z(n.getMonth()+1)+"-"+z(n.getDate())+"."+ext;
+  /* 악보는 곡 제목 그대로. 리드시트만 뒤에 표시를 붙여 악보 파일과 이름이 겹치지 않게 한다. */
+  var tail=exportKind==="lead"?" 리드시트":"";
+  function clean(s){return String(s||"").replace(/[^\p{L}\p{N} ._-]/gu,"").trim()||"악보";}
+  if(scope==="all"&&docs.length>1){
+    var first=docs[0]===docs[cur]?S.title:(docs[0].S&&docs[0].S.title);
+    return clean(first)+" 외 "+(docs.length-1)+"곡"+tail+"."+ext;
   }
-  var t=(S.title||"콘티악보").replace(/[^\p{L}\p{N} ._-]/gu,"").trim()||"콘티악보";
-  return t+" "+kind+"."+ext;
+  return clean(S.title)+tail+"."+ext;
 }
 function pagesForExport(paged){
   if(exportKind==="lead")return buildLead(paged);
