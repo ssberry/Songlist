@@ -74,7 +74,16 @@ def do_import(paths):
         for sg in pack.get("songs", []):
             st = sg.get("state") or {}
             body = {"action": "save", "title": sg.get("title", ""), "key": st.get("key", ""), "bpm": st.get("bpm", ""), "state": st}
-            old = by_title.get(body["title"])
+            was = sg.get("was")  # 제목 바꾸기: 보관함에 "was" 제목으로 있는 곡을 찾아 새 제목과 편집 상태로 고친다
+            old = by_title.get(was) if was else by_title.get(body["title"])
+            if was and not old:
+                fail += 1
+                print("::error title=넣지 못함::%s: 바꿀 곡 '%s'이 보관함에 없습니다" % (body["title"], was))
+                continue
+            if was and body["title"] != was and body["title"] in by_title:
+                fail += 1
+                print("::error title=넣지 못함::%s: 같은 제목이 이미 있어 '%s'의 제목을 바꾸지 않았습니다" % (body["title"], was))
+                continue
             if old:
                 body["id"] = old  # 같은 제목이 이미 있으면 편집 상태만 바꾼다(악보 이미지는 그대로)
             else:
@@ -85,8 +94,10 @@ def do_import(paths):
                 fail += 1
                 print("::error title=넣지 못함::%s: %s" % (body["title"], r["error"]))
             else:
+                if was and was != body["title"]:
+                    by_title.pop(was, None)
                 by_title[body["title"]] = r["id"]
-                print("::notice title=%s::%s (표시 %d개)" % ("고쳐 넣음" if old else "새로 넣음", body["title"], n))
+                print("::notice title=%s::%s (표시 %d개)" % (("제목 바꿈" if was else "고쳐 넣음") if old else "새로 넣음", body["title"], n))
     sys.exit(1 if fail else 0)
 
 

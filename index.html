@@ -84,6 +84,7 @@ button{cursor:pointer}
 .liblist .open{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--ink);padding:10px 4px;font:inherit;cursor:pointer}
 .liblist .open b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .liblist .open span{font-size:12px;color:var(--muted)}
+.liblist .open b .libkey{font-size:inherit;font-weight:700;color:var(--accent);margin-right:6px}
 .liblist .open[aria-current=true] b::after{content:" · 열려 있음";font-weight:400;color:var(--accent)}
 .songchip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 @media (max-width:640px){.f-title{grid-column:span 12}.f-bpm,.f-key{grid-column:span 6}}
@@ -1785,12 +1786,13 @@ function libSaveAll(quiet){
 var libSongs=[];
 function libRender(){
   var q=$("libQ").value.trim().toLowerCase(),ul=$("libList");ul.textContent="";
-  var rows=libSongs.filter(function(x){return !q||String(x.title||"").toLowerCase().indexOf(q)>=0;});
+  /* 목록에서는 키를 제목 앞에 보여 준다(저장된 제목은 그대로). 검색어는 제목에도, "키 제목"에도 맞춰 본다 */
+  var rows=libSongs.filter(function(x){var t=String(x.title||"").toLowerCase(),k=String(x.song_key||"").toLowerCase();return !q||t.indexOf(q)>=0||(k&&(k+" "+t).indexOf(q)===0);});
   rows.forEach(function(x){
     var li=el("li"),b=el("button","open");b.type="button";
-    b.appendChild(el("b",null,x.title||"제목 없음"));
+    var nm=el("b",null,x.title||"제목 없음");if(x.song_key)nm.insertBefore(el("span","libkey",x.song_key),nm.firstChild);b.appendChild(nm);
     var dt=new Date(x.updated_at),when=isNaN(dt)?"":(dt.getMonth()+1)+"/"+dt.getDate()+" 저장";
-    b.appendChild(el("span",null,[x.song_key,x.bpm?("BPM "+x.bpm):"",when].filter(Boolean).join(" · ")));
+    b.appendChild(el("span",null,[x.bpm?("BPM "+x.bpm):"",when].filter(Boolean).join(" · ")));
     if(docs.some(function(d){return d.dbId===x.id;}))b.setAttribute("aria-current","true");
     b.addEventListener("click",function(){libLoad(x.id);});
     var del=el("button","tb","삭제");del.type="button";
