@@ -1791,8 +1791,8 @@ function libRender(){
   rows.forEach(function(x){
     var li=el("li"),b=el("button","open");b.type="button";
     var nm=el("b",null,x.title||"제목 없음");if(x.song_key)nm.insertBefore(el("span","libkey",x.song_key),nm.firstChild);b.appendChild(nm);
-    var dt=new Date(x.updated_at),when=isNaN(dt)?"":(dt.getMonth()+1)+"/"+dt.getDate()+" 저장";
-    b.appendChild(el("span",null,[x.bpm?("BPM "+x.bpm):"",when].filter(Boolean).join(" · ")));
+    /* 저장한 날짜는 목록에 보이지 않는다(곡을 한꺼번에 넣어 날짜가 다 같아 쓸모가 없었다) */
+    if(x.bpm)b.appendChild(el("span",null,"BPM "+x.bpm));
     if(docs.some(function(d){return d.dbId===x.id;}))b.setAttribute("aria-current","true");
     b.addEventListener("click",function(){libLoad(x.id);});
     var del=el("button","tb","삭제");del.type="button";
