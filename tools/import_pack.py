@@ -63,6 +63,31 @@ def call(body):
         return {"error": "%s %s" % (e.code, e.read()[:200].decode("utf-8", "replace"))}
 
 
+def strip_suffix(op, by_title):
+    """제목 끝의 꼬리표(예: " (4부)")를 지운다. 곡마다 저장된 편집 상태를 읽어 제목만 바꿔 다시 저장한다(이미지는 그대로).
+    한 번에 op["limit"]곡까지만 하고, 남은 곡은 같은 묶음을 다시 올리면 이어서 한다."""
+    suf, left, fail = op.get("suffix") or "", int(op.get("limit") or 60), 0
+    todo = sorted(t for t in by_title if suf and t.endswith(suf) and t[:-len(suf)].strip())
+    for t in todo[:left]:
+        new = t[:-len(suf)].strip()
+        ld = call({"action": "load", "id": by_title[t]})
+        row, st = ld.get("song") or {}, (ld.get("song") or {}).get("state")
+        if "error" in ld or not isinstance(st, dict):
+            fail += 1
+            print("::error title=바꾸지 못함::%s: %s" % (t, ld.get("error", "편집 상태 없음")))
+            continue
+        st["title"] = new
+        r = call({"action": "save", "id": by_title[t], "title": new, "key": row.get("key") or "", "bpm": row.get("bpm") or "", "state": st})
+        if "error" in r:
+            fail += 1
+            print("::error title=바꾸지 못함::%s: %s" % (t, r["error"]))
+        else:
+            by_title[new] = by_title.pop(t)
+            print("::notice title=제목 바꿈::%s <= %s" % (new, t))
+    print("::notice title=꼬리표 지우기::%d곡 중 %d곡 처리, %d곡 남음" % (len(todo), min(len(todo), left), max(0, len(todo) - left)))
+    return fail
+
+
 def do_import(paths):
     have = call({"action": "list"})
     if "error" in have:
@@ -71,6 +96,8 @@ def do_import(paths):
     fail = 0
     for p in paths:
         pack = unseal(p)
+        for op in pack.get("ops", []):
+            fail += strip_suffix(op, by_title) if op.get("op") == "strip_suffix" else 0
         for sg in pack.get("songs", []):
             st = sg.get("state") or {}
             body = {"action": "save", "title": sg.get("title", ""), "key": st.get("key", ""), "bpm": st.get("bpm", ""), "state": st}
