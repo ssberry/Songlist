@@ -111,7 +111,9 @@ def do_import(paths):
                 fail += 1
                 print("::error title=넣지 못함::%s: 같은 제목이 이미 있어 '%s'의 제목을 바꾸지 않았습니다" % (body["title"], was))
                 continue
-            if old:
+            # "replace": true 이면 악보 이미지까지 바꾼다: 새 곡으로 먼저 넣고, 들어간 뒤에 옛 곡을 지운다
+            swap = bool(old and sg.get("replace") and sg.get("image") and not was)
+            if old and not swap:
                 body["id"] = old  # 같은 제목이 이미 있으면 편집 상태만 바꾼다(악보 이미지는 그대로)
             else:
                 body["image"] = sg["image"]
@@ -120,6 +122,14 @@ def do_import(paths):
             if "error" in r:
                 fail += 1
                 print("::error title=넣지 못함::%s: %s" % (body["title"], r["error"]))
+            elif swap:
+                d = call({"action": "delete", "id": old})
+                by_title[body["title"]] = r["id"]
+                if "error" in d:
+                    fail += 1
+                    print("::error title=옛 곡이 남음::%s: 새 악보는 넣었지만 옛 곡을 지우지 못했습니다 (%s)" % (body["title"], d["error"]))
+                else:
+                    print("::notice title=악보까지 바꿈::%s (표시 %d개)" % (body["title"], n))
             else:
                 if was and was != body["title"]:
                     by_title.pop(was, None)
