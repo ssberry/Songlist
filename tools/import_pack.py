@@ -103,6 +103,8 @@ def do_import(paths):
             body = {"action": "save", "title": sg.get("title", ""), "key": st.get("key", ""), "bpm": st.get("bpm", ""), "state": st}
             was = sg.get("was")  # 제목 바꾸기: 보관함에 "was" 제목으로 있는 곡을 찾아 새 제목과 편집 상태로 고친다
             old = by_title.get(was) if was else by_title.get(body["title"])
+            if sg.get("dup") and not was:
+                old = None  # "dup": true 이면 같은 제목이 있어도 새 곡으로 따로 넣는다(키가 다른 판)
             if was and not old:
                 fail += 1
                 print("::error title=넣지 못함::%s: 바꿀 곡 '%s'이 보관함에 없습니다" % (body["title"], was))
