@@ -22,3 +22,11 @@
 ## 보관함에 넣기 (Claude가 분석한 곡)
 
 Claude가 대화에서 분석한 곡은 `import/` 폴더에 암호화된 묶음(`.bin`)으로 올라오고, Actions "보관함에 넣기"가 Secrets로 풀어 보관함에 넣는다. 악보는 암호화된 상태로만 저장소를 거치며, 넣은 뒤 묶음은 지운다. 같은 제목이 이미 있으면 편집 상태만 바꾼다.
+
+## 일정 보드 (`tues/`)
+
+화요모임 일정 보드: https://ssberry.github.io/Songlist/tues/
+
+- `tues/index.html`: 화면 전부. 이름과 일정은 들어 있지 않고, 팀 암호를 확인한 서버가 내려준다.
+- `tues/server/`: 서버(Supabase Edge Function `tues-board`)와 표 만들기 SQL. 이 폴더를 고쳐 올리면 "일정 보드 서버 배포" 작업이 돈다.
+- 자료는 표 `tues_docs`와 비공개 저장소 `tues`에만 있다. 팀 암호는 송폼에디터와 같은 `TEAM_PASS`를 쓴다.

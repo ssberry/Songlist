@@ -1,0 +1,42 @@
+name: 일정 보드 서버 배포
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tues/server/**"
+      - ".github/workflows/tues-server.yml"
+
+concurrency:
+  group: tues-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROJECT_REF: hltgpfjqdtvmmitococf
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: 표와 저장소 만들기
+        run: |
+          code=$(jq -Rs '{query: .}' tues/server/sql/tues_board.sql | curl -sS -o /tmp/r -w '%{http_code}' -X POST \
+            "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @-)
+          case "$code" in 200|201) echo "표 준비됨";; *) echo "::error title=표 만들기 실패::$code $(head -c 300 /tmp/r)"; exit 1;; esac
+      - name: 함수 배포
+        run: supabase functions deploy tues-board --workdir tues/server --yes --project-ref "$PROJECT_REF" --no-verify-jwt
+      - name: 확인
+        run: |
+          code=$(curl -s -o /tmp/r -w '%{http_code}' -X POST "https://$PROJECT_REF.supabase.co/functions/v1/tues-board" \
+            -H 'content-type: application/json' -H 'origin: https://ssberry.github.io' -d '{"pass":"x"}')
+          [ "$code" = "401" ] && echo "::notice title=배포 완료::일정 보드 서버가 응답합니다" || { echo "::error title=확인 실패::예상 401, 받은 $code $(head -c 200 /tmp/r)"; exit 1; }

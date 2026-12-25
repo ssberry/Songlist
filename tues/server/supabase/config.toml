@@ -1,0 +1,4 @@
+project_id = "tues"
+
+[functions.tues-board]
+verify_jwt = false
