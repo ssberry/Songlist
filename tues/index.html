@@ -252,6 +252,10 @@ details.who>.acts{margin-top:8px}
 .rrow:first-of-type{border-top:0}
 .rrow .rl{color:var(--muted);padding-top:6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rrow .chips{min-width:0}
+.gbox{display:flex;gap:6px;width:100%;min-width:0}
+.gbox .btn{flex:none}
+.chips .gin{flex:1 1 0;min-width:0;width:0!important;min-height:36px;padding:4px 10px}
 .chips select{width:auto;min-height:34px;padding:4px 8px;font-size:14px;color:var(--accent)}
 .chip{min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px;cursor:pointer}
 .trow{display:grid;grid-template-columns:1fr 8.5em;gap:8px;align-items:center}
@@ -523,12 +527,12 @@ let pulling=null;
 function pull(){if(pulling)return pulling;pulling=(async()=>{const q=queue.length;const j=await call('state'),t=JSON.stringify(j.docs);
     if(queue.length||q||sending)return;if(t===lastDocs)return;applyDocs(j.docs);lastDocs=t;loaded=true;if(!empty)try{await ensureUrls();}catch(e){}
     if(who&&!isAdmin()&&!isMember()){who='';store.set('tues.who','');}
-    renderInfo();if(who||empty){renderAll();renderSheet();if(box)renderPhoto();const f=document.activeElement;if(asg&&!(f&&f.tagName==='SELECT'))renderAssign();if(who)visit();}})().finally(()=>{pulling=null;});return pulling;}
+    renderInfo();if(who||empty){renderAll();renderSheet();if(box)renderPhoto();const f=document.activeElement;if(asg&&!(f&&(f.tagName==='SELECT'||f.classList.contains('gin'))))renderAssign();if(who)visit();}})().finally(()=>{pulling=null;});return pulling;}
 function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue=[];logout();}
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226103351';
+const BUILD='20261226103716';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -702,7 +706,7 @@ function renderAssign(){const out=document.getElementById('assign-out'),v=asg&&v
     const av=people.filter(n=>!has.includes(n)),lab=g===P?'인도자':g,o=n=>{const m=rolesAt(n,d);return `<option value="${esc(n)}">${esc(n)}${m.length?' ('+esc(uniq(m.map(roleLabel)).join(', '))+')':''}</option>`;};
     const at=x=>av.filter(n=>ansOf(v,n,d)===x);
     return [['참석 · '+short(role)+' 담당',at('y').filter(n=>orgOf(role).includes(n))],['참석 · '+lab,at('y').filter(n=>home(n)&&!orgOf(role).includes(n))],['참석 · 그 외',at('y').filter(n=>!home(n)&&!orgOf(role).includes(n))],['미정',at('m')],['무응답',at('')],['불참',at('n')]].map(([l,p])=>p.length?`<optgroup label="${l}">${p.map(o).join('')}</optgroup>`:'').join('');};
-  const slot=role=>{const has=names(day.lineup,role);return `<div class="rrow"><span class="rl">${esc(short(role))}</span><div class="chips">${has.map(n=>`<button type="button" class="chip" data-arole-del="${esc(n)}|${esc(role)}" aria-label="${esc(role)}에서 ${esc(n)} 빼기">${esc(n)} ✕</button>`).join('')}<select class="${has.length?'more1':'need'}" data-arole-add="${esc(role)}" id="as-${ROLES.findIndex(r=>r[1]===role)}" aria-label="${esc(role)} 이름 고르기"><option value="">${has.length?'추가':'-'}</option>${opts(role)}</select></div></div>`;};
+  const slot=role=>{const has=names(day.lineup,role);return `<div class="rrow"><span class="rl">${esc(short(role))}</span><div class="chips">${has.map(n=>`<button type="button" class="chip" data-arole-del="${esc(n)}|${esc(role)}" aria-label="${esc(role)}에서 ${esc(n)} 빼기">${esc(n)} ✕</button>`).join('')}<select class="${has.length?'more1':'need'}" data-arole-add="${esc(role)}" id="as-${ROLES.findIndex(r=>r[1]===role)}" aria-label="${esc(role)} 이름 고르기"><option value="">${has.length?'추가':'-'}</option><option value="+">(입력)</option>${opts(role)}</select></div></div>`;};
   const slots=(g,sub)=>grp(g,sub).map(r=>slot(r[1])).join('');
   h+=`<article class="card"><header class="ch"><h2 class="num">${md(d)} 배정</h2><span class="meta num">참석 ${people.filter(n=>ansOf(v,n,d)==='y').length}명</span></header><div class="dts num">${ds.map(x=>`<button type="button" data-adate="${x}" aria-pressed="${x===d}">${md(x)}</button>`).join('')}</div><div class="pad">`;
   if(day)h+=`<div><p class="sec">1. 예배</p>${slots(P)}</div><div><p class="sec">2. 찬양팀</p>${slots(W)}<p class="sub2">Band</p>${slots(W,'Band')}<p class="sub2">싱어</p>${slots(W,'싱어')}</div><div><p class="sec">3. 행정팀</p>${slots(A)}</div>`;
@@ -743,14 +747,15 @@ function formHtml(){const {k,draft}=editing;
   const vt=voteFor(editing.date),taken=r=>draft.roles[r];
   const opts=r=>{const av=SORTED.filter(n=>!taken(r).includes(n)),o=n=>`<option value="${esc(n)}">${esc(n)}</option>`;if(!vt)return av.map(o).join('');
     return [['y','참석'],['m','미정'],['','무응답'],['n','불참']].map(([x,l])=>{const a=av.filter(n=>ansOf(vt,n,editing.date)===x);return a.length?`<optgroup label="${l}">${a.map(o).join('')}</optgroup>`:'';}).join('');};
-  const row=r=>`<div class="rrow"><span class="rl">${esc(short(r))}</span><div class="chips">${taken(r).map(n=>`<button type="button" class="chip" data-rdel="${esc(r)}|${esc(n)}" aria-label="${esc(r)}에서 ${esc(n)} 빼기">${esc(n)} ✕</button>`).join('')}<select id="ed-r-${ROLES.findIndex(x=>x[1]===r)}" data-radd="${esc(r)}" aria-label="${esc(r)}에 이름 추가"><option value="">추가</option>${opts(r)}</select></div></div>`;
+  const row=r=>`<div class="rrow"><span class="rl">${esc(short(r))}</span><div class="chips">${taken(r).map(n=>`<button type="button" class="chip" data-rdel="${esc(r)}|${esc(n)}" aria-label="${esc(r)}에서 ${esc(n)} 빼기">${esc(n)} ✕</button>`).join('')}<select id="ed-r-${ROLES.findIndex(x=>x[1]===r)}" data-radd="${esc(r)}" aria-label="${esc(r)}에 이름 추가"><option value="">추가</option><option value="+">(입력)</option>${opts(r)}</select></div></div>`;
   const rows=(g,sub)=>grp(g,sub).map(r=>row(r[1])).join('');
   return `<div><p class="sec">1. 예배</p>${rows(P)}</div><div><p class="sec">2. 찬양팀</p>${rows(W)}<p class="sub2">Band</p>${rows(W,'Band')}<p class="sub2">싱어</p>${rows(W,'싱어')}</div><div><p class="sec">3. 행정팀</p>${rows(A)}</div>`+fld('메모','memo');}
 function renderEdit(){const out=document.getElementById('edit-out');if(!editing){out.innerHTML='';return;}
   const {date,k}=editing,del=(k==='notice'||k==='vote')&&editing.id;
   out.innerHTML=`<article class="card"><header class="ch"><h2 class="num">${k==='fixed'?'고정 찬양':k==='notice'?'공지':k==='vote'?'스케줄 투표':md(date)+' '+esc(FNAME[k])}</h2></header><div class="pad">${formHtml()}<div class="err" id="ed-err" aria-live="polite"></div><div class="acts"><button type="button" class="btn" data-edit-save="1">저장</button><button type="button" class="btn quiet" data-edit-cancel="1">취소</button>${del?'<button type="button" class="btn quiet" data-ndel="1">삭제</button>':''}</div></div></article>`;}
 function openFixed(slot){const draft={slot,names:fixed[slot].map(g=>g.name)};fixed[slot].forEach((g,i)=>{draft['g'+i]=JSON.parse(JSON.stringify(g.songs));});editing={k:'fixed',draft,from:location.hash==='#mine'?'mine':'dates'};renderEdit();location.hash='#edit';route();window.scrollTo(0,0);}
-function saveEdit(){const {date,k,draft}=editing,er=document.getElementById('ed-err');
+function saveEdit(){document.querySelectorAll('#edit-out .gin').forEach(x=>{const r=editing.draft.roles&&editing.draft.roles[x.dataset.gr];if(r)editing.draft.roles[x.dataset.gr]=uniq(r.concat(x.value.split(',').map(y=>y.trim())));});
+  const {date,k,draft}=editing,er=document.getElementById('ed-err');
   if(k==='vote'){const title=(draft.title||'').trim(),dates=[...new Set(draft.dates.filter(validDate))].sort();
     if(!title){er.textContent='제목을 적어 주세요.';return;}
     if(!dates.length){er.textContent='날짜를 하나 이상 넣어 주세요.';return;}
@@ -893,6 +898,14 @@ function renderAll(){renderAlbum();renderTeam();renderList(false);renderList(tru
 const ta=document.getElementById('paste-text');
 ta.addEventListener('paste',()=>setTimeout(runPaste,80));
 document.getElementById('paste-go').addEventListener('click',runPaste);
+/* (입력): 멤버가 아닌 사람을 이름으로 넣는다. 그날 그 자리에만 들어가고 멤버 명단에는 들어가지 않는다 */
+function askName(sel){const kind=sel.dataset.radd!==undefined?'edit':'asg',role=kind==='edit'?sel.dataset.radd:sel.dataset.aroleAdd,b=document.createElement('div');b.className='gbox';
+  b.innerHTML=`<input type="text" class="gin" maxlength="20" autocomplete="off" placeholder="이름" data-gk="${kind}" data-gr="${esc(role)}" aria-label="${esc(role)} 이름 입력"><button type="button" class="btn sm" data-gok="1">추가</button>`;sel.replaceWith(b);b.firstChild.focus();}
+function putName(inp){const n=uniq(inp.value.split(',').map(x=>x.trim().slice(0,20))),r=inp.dataset.gr;
+  if(inp.dataset.gk==='edit'){if(!editing||editing.k!=='lineup')return;editing.draft.roles[r]=uniq(editing.draft.roles[r].concat(n));renderEdit();}
+  else if(n.length)setRole(n,r,true);else renderAssign();}
+document.addEventListener('focusout',e=>{const t=e.target;if(t instanceof Element&&t.classList.contains('gin')&&!t.value.trim())setTimeout(()=>{if(t.isConnected&&document.activeElement!==t&&!t.value.trim())putName(t);},150);});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target instanceof Element&&e.target.classList.contains('gin')){e.preventDefault();putName(e.target);}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target instanceof Element&&(e.target.id==='login-name'||e.target.id==='login-pass'||e.target.id==='login-admin')){e.preventDefault();login();}});
 document.addEventListener('paste',e=>{const t=e.target;if(!editing||!(t instanceof Element)||!t.dataset.arr||!t.closest('.srow'))return;
   const l=parseSongLines(e.clipboardData?e.clipboardData.getData('text'):'');if(!l.length)return;e.preventDefault();
@@ -910,6 +923,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!(t instanceof Elemen
   if(t.dataset.pd!==undefined){proposals[+t.dataset.pd].date=t.value;renderProposals();}
   else if(t.dataset.pf!==undefined){proposals[+t.dataset.pf].field=t.value;renderProposals();}
   else if(t.dataset.p!==undefined){proposals[+t.dataset.p].on=t.checked;}
+  else if(t.value==='+'&&(t.dataset.aroleAdd!==undefined||t.dataset.radd!==undefined))askName(t);
   else if(asg&&t.dataset.aroleAdd!==undefined&&t.value){const id=t.id;setRole(t.value,t.dataset.aroleAdd,true);const el=document.getElementById(id);if(el)el.focus({preventScroll:true});}
   else if(editing&&t.dataset.radd!==undefined&&t.value){const d=editing.draft,r=t.dataset.radd;d.roles[r]=uniq(d.roles[r].concat(t.value));renderEdit();}});
 document.addEventListener('click',async e=>{const t=e.target;if(!(t instanceof Element))return;let b;
@@ -942,6 +956,7 @@ document.addEventListener('click',async e=>{const t=e.target;if(!(t instanceof E
   if(t.closest('[data-edit-cancel]')){const back=editing&&editing.from||'dates';editing=null;location.hash='#'+back;return;}
   if(t.closest('[data-edit-save]')){saveEdit();return;}
   if(editing&&(b=t.closest('[data-add]'))){const a=b.dataset.add,flat=a==='items'||a==='dates';editing.draft[a].push(flat?'':{key:'',title:'',sub:'',ref:'',type:'',note:''});renderEdit();const el=document.getElementById('ed-'+a+'-'+(editing.draft[a].length-1)+(flat?'':'-key'));if(el)el.focus();return;}
+  if(b=t.closest('[data-gok]')){putName(b.previousElementSibling);return;}
   if(editing&&(b=t.closest('[data-del]'))){if(b.classList.contains('x')&&!b.classList.contains('ask')){const q=b.dataset.del.split('|'),o=editing.draft[q[0]][+q[1]];if(o.title||o.ref){b.classList.add('ask');b.textContent='삭제할까요?';return;}}const a=b.dataset.del.split('|');editing.draft[a[0]].splice(+a[1],1);renderEdit();return;}
   if(editing&&(b=t.closest('[data-rdel]'))){const a=b.dataset.rdel.split('|');editing.draft.roles[a[0]]=editing.draft.roles[a[0]].filter(m=>m!==a[1]);renderEdit();return;}
   if(t.id==='paste-apply')applyProposals();});
