@@ -54,6 +54,36 @@ const okDoc = (x: Any): x is Row => x && typeof x.kind === "string" && typeof x.
   x.data && typeof x.data === "object" && JSON.stringify(x.data).length <= 60_000;
 const okScore = (d: Any) => typeof d.slot === "string" && ASSET.test(String(d.asset)) && EXT.test(String(d.ext)) && typeof d.ts === "number";
 
+/* 관리자 암호: 값이 아니라 소금 친 해시만 표(kind sys)에 둔다. sys는 화면에 절대 내려주지 않는다.
+   아직 없으면 처음 관리자로 들어온 사람이 정한다. 10분 안에 10번 틀리면 잠시 막는다 */
+const WINDOW = 600_000, TRIES = 10;
+async function hash(pw: string, salt: string): Promise<string> {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const d = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 20_000 }, k, 256);
+  return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function sys(): Promise<Record<string, Any>> {
+  return Object.fromEntries((await rows(eq("kind", "sys"))).map((x) => [x.id, x.data]));
+}
+async function needAdmin(b: Any, who: string): Promise<void> {
+  if (who !== ADMIN) throw new Fail(403, "forbidden");
+  const s = await sys(), f = s.fail && Date.now() - s.fail.at < WINDOW ? s.fail : { n: 0, at: Date.now() };
+  if (!s.admin) throw new Fail(403, "admin_unset");
+  if (f.n >= TRIES) throw new Fail(429, "locked");
+  if (typeof b.admin === "string" && b.admin.length <= 60 && same(await hash(b.admin, s.admin.salt), s.admin.hash)) return;
+  if (typeof b.admin === "string") await upsert([{ kind: "sys", id: "fail", data: { n: f.n + 1, at: f.at } }]);
+  throw new Fail(403, "bad_admin");
+}
+async function adminEnter(b: Any): Promise<unknown> {
+  const s = await sys();
+  if (typeof b.admin !== "string") return { set: !!s.admin };
+  if (!s.admin) {
+    if (b.admin.length < 4 || b.admin.length > 60) throw new Fail(400, "short");
+    const salt = crypto.randomUUID();
+    await upsert([{ kind: "sys", id: "admin", data: { salt, hash: await hash(b.admin, salt) } }]);
+  } else await needAdmin(b, ADMIN);
+  return { set: true };
+}
 /* ops: [{op:"put",kind,id,data} | {op:"del",kind,id}] */
 async function write(b: Any, who: string): Promise<void> {
   const ops: Any[] = Array.isArray(b.ops) ? b.ops : [];
@@ -61,6 +91,7 @@ async function write(b: Any, who: string): Promise<void> {
   const base = (await rows(eq("kind", "base")))[0]?.data as Any;
   if (!base) throw new Fail(409, "empty");
   const admin = who === ADMIN;
+  if (admin) await needAdmin(b, who);
   if (!admin && !(Array.isArray(base.members) && base.members.includes(who))) throw new Fail(403, "forbidden");
   for (const o of ops) {
     if (!o || typeof o.kind !== "string" || typeof o.id !== "string" || !o.id || (o.op !== "put" && o.op !== "del")) throw new Fail(400, "bad_request");
@@ -87,7 +118,7 @@ async function seed(b: Any): Promise<void> {
   await upsert(docs);
 }
 async function uploadUrl(b: Any, who: string): Promise<unknown> {
-  if (b.seed === true) await assertEmpty(); else if (who !== ADMIN) throw new Fail(403, "forbidden");
+  if (b.seed === true) await assertEmpty(); else await needAdmin(b, who);
   if (!EXT.test(String(b.ext))) throw new Fail(400, "bad_request");
   const asset = b.seed === true && ASSET.test(String(b.asset)) ? String(b.asset) : crypto.randomUUID();
   const r = await fetch(`${STORE}/object/upload/sign/tues/${asset}.${b.ext}`, { method: "POST", headers: sbHeaders({ ...JSON_H, "x-upsert": "true" }), body: "{}" });
@@ -108,7 +139,7 @@ async function urls(b: Any): Promise<unknown> {
 /* 글 붙여넣기: 관리자가 붙여넣은 공지를 날짜와 칸으로 나눈다 */
 async function ai(b: Any, who: string): Promise<unknown> {
   const KEY = Deno.env.get("ANTHROPIC_API_KEY");
-  if (who !== ADMIN) throw new Fail(403, "forbidden");
+  await needAdmin(b, who);
   if (!KEY) throw new Fail(500, "not_configured");
   if (typeof b.prompt !== "string" || b.prompt.length > 40_000) throw new Fail(400, "bad_request");
   const r = await fetch(AI_URL, { method: "POST", headers: { ...JSON_H, "x-api-key": KEY, "anthropic-version": "2023-06-01" },
@@ -149,8 +180,9 @@ Deno.serve(async (req) => {
   }
   const who = typeof b.who === "string" ? b.who.slice(0, 40) : "";
   try {
-    if (b.action === "state") return out(200, { docs: await rows() });
+    if (b.action === "state") return out(200, { docs: await rows("&kind=neq.sys") });
     if (b.action === "write") { await write(b, who); return out(200, { ok: true }); }
+    if (b.action === "admin") return out(200, await adminEnter(b));
     if (b.action === "urls") return out(200, await urls(b));
     if (b.action === "upload") return out(200, await uploadUrl(b, who));
     if (b.action === "seed") { await seed(b); return out(200, { ok: true }); }

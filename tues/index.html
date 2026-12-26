@@ -128,7 +128,7 @@ section.view[hidden]{display:none}
 .st.none{background:var(--none-bg);color:var(--muted)}
 ul.plain{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px}
 .err{color:var(--warn);font-size:13px;min-height:1.2em}
-select,textarea,input[type=text],input[type=time],input[type=url],input[type=date]{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px}
+select,textarea,input[type=text],input[type=password],input[type=time],input[type=url],input[type=date]{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px}
 textarea{min-height:110px;resize:vertical;line-height:1.5}
 .fab{position:fixed;right:16px;bottom:16px;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.22);border-radius:999px}
 .fab[hidden]{display:none}
@@ -235,6 +235,7 @@ details.who>.acts{margin-top:8px}
 </section>
 
 <style>
+.fld[hidden]{display:none!important}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld label,.fld .lab{font-size:13px;font-weight:600}
 .srow{display:grid;grid-template-columns:4.2em 1fr auto;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
@@ -339,10 +340,10 @@ const roleLabel=r=>/^싱어 /.test(r)?'싱어':r;
 /* 저장 */
 const API=window.TUES_API||'https://hltgpfjqdtvmmitococf.supabase.co/functions/v1/tues-board';
 const store={get(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}},set(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k);}catch(e){}}};
-let pass=store.get('tues.pass'),loaded=false,empty=false,lastDocs='',queue=[],sending=false,retry=0;
+let pass=store.get('tues.pass'),adminPass=store.get('tues.admin'),loaded=false,empty=false,lastDocs='',queue=[],sending=false,retry=0;
 let updates=[],votes=[],notices=[],scores=[];
 async function call(action,body){let r;
-  try{r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({pass,who,action},body||{}))});}catch(e){throw Object.assign(new Error('net'),{code:'net'});}
+  try{r=await fetch(API,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({pass,who,action},who===ADMIN?{admin:adminPass}:{},body||{}))});}catch(e){throw Object.assign(new Error('net'),{code:'net'});}
   const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Object.assign(new Error('http'),{code:j&&j.error||'server',status:r.status});return j;}
 function netMsg(t){const el=document.getElementById('net');el.textContent=t||'';el.hidden=!t;}
 /* 저장: 화면은 바로 바뀌고, 서버에는 순서대로 보낸다. 연결이 끊기면 될 때까지 다시 보낸다 */
@@ -354,7 +355,7 @@ async function flush(){if(sending||!queue.length)return;clearTimeout(retry);send
     else{queue.splice(0,n);lastDocs='';if(e.status===401)lock();else{await pull();netMsg('저장하지 못했습니다. 다시 해 주세요.');}}}}
 addEventListener('beforeunload',e=>{if(queue.length)e.preventDefault();});
 let who='';
-who=store.get('tues.who');
+who=store.get('tues.who');if(who===ADMIN&&!adminPass)who='';
 const isAdmin=()=>who===ADMIN;
 const isMember=()=>DATA.members.includes(who);
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -572,7 +573,7 @@ function renderList(mine){const ds=allDays(),strip=document.getElementById(mine?
 /* 들어가기: 이름을 직접 적는다 */
 function renderWho(){const me=document.getElementById('me');me.hidden=!who;me.textContent=who?who+' · 나가기':'';
   document.getElementById('who-out').innerHTML=empty?'<article class="card"><div class="pad"><div class="fld"><label for="seed-file">처음 자료</label><input type="file" id="seed-file" accept=".json,application/json"></div><div class="err" id="login-err" aria-live="polite"></div></div></article>':
-    `<article class="card"><div class="pad">${pass&&loaded?'':'<div class="fld"><label for="login-pass">팀 암호</label><input type="text" id="login-pass" inputmode="numeric" autocomplete="off" aria-describedby="login-err"></div>'}<div class="fld"><label for="login-name">이름</label><input type="text" id="login-name" autocomplete="off" aria-describedby="login-err"></div><div class="err" id="login-err" aria-live="polite"></div><div class="acts"><button type="button" class="btn" id="login-go">들어가기</button></div></div></article>`;}
+    `<article class="card"><div class="pad">${pass&&loaded?'':'<div class="fld"><label for="login-pass">팀 암호</label><input type="text" id="login-pass" inputmode="numeric" autocomplete="off" aria-describedby="login-err"></div>'}<div class="fld"><label for="login-name">이름</label><input type="text" id="login-name" autocomplete="off" aria-describedby="login-err"></div><div class="fld" id="admin-fld" hidden><label for="login-admin" id="admin-lab">관리자 암호</label><input type="password" id="login-admin" inputmode="numeric" autocomplete="off" aria-describedby="login-err"></div><div class="err" id="login-err" aria-live="polite"></div><div class="acts"><button type="button" class="btn" id="login-go">들어가기</button></div></div></article>`;}
 const errText=e=>e.status===401?'팀 암호가 맞지 않습니다.':e.code==='net'?'연결되지 않습니다. 인터넷을 확인해 주세요.':'서버가 응답하지 않습니다. 잠시 뒤 다시 해 주세요.';
 let entering=false;
 async function login(){if(entering)return;const er=document.getElementById('login-err'),go=document.getElementById('login-go'),pw=document.getElementById('login-pass'),v=document.getElementById('login-name').value.trim();
@@ -582,6 +583,12 @@ async function login(){if(entering)return;const er=document.getElementById('logi
     try{await pull();store.set('tues.pass',pass);}catch(e){pass=old;er.textContent=errText(e);entering=false;go.disabled=false;return;}
     entering=false;go.disabled=false;er.textContent='';if(empty){renderWho();return;}}
   if(v!==ADMIN&&!DATA.members.includes(v)){er.textContent='팀/멤버에 없는 이름입니다.';return;}
+  if(v===ADMIN){const box=document.getElementById('admin-fld'),ai=document.getElementById('login-admin'),val=ai.value.trim();entering=true;go.disabled=true;
+    try{if(box.hidden){const r=await call('admin');box.hidden=false;document.getElementById('admin-lab').textContent=r.set?'관리자 암호':'관리자 암호 정하기 (4자 이상)';er.textContent='';ai.focus();return;}
+      if(val.length<4){er.textContent='관리자 암호를 4자 이상 적어 주세요.';return;}
+      await call('admin',{admin:val});adminPass=val;store.set('tues.admin',val);er.textContent='';}
+    catch(e){er.textContent=e.code==='bad_admin'?'관리자 암호가 맞지 않습니다.':e.code==='locked'?'여러 번 틀려 잠겼습니다. 10분 뒤에 다시 해 주세요.':errText(e);return;}
+    finally{entering=false;go.disabled=false;}}
   who=v;store.set('tues.who',who);selected=selectedMine=null;shown=null;renderInfo();renderAll();location.hash='#notice';route();window.scrollTo(0,0);}
 /* 처음 한 번: 자료 파일을 서버에 넣는다. 끊기면 같은 파일을 다시 고르면 된다 */
 async function seedFrom(file){const er=document.getElementById('login-err'),inp=document.getElementById('seed-file');inp.disabled=true;
@@ -590,7 +597,7 @@ async function seedFrom(file){const er=document.getElementById('login-err'),inp=
     await call('seed',{docs:j.docs.filter(d=>d.kind!=='base')});await call('seed',{docs:j.docs.filter(d=>d.kind==='base')});
     lastDocs='';await pull();renderWho();}
   catch(e){inp.disabled=false;inp.value='';er.textContent=e.message==='bad'||e instanceof SyntaxError?'자료 파일이 아닙니다.':'넣지 못했습니다. 같은 파일을 다시 골라 주세요.';}}
-function logout(){who='';store.set('tues.who','');sheet=null;toast=null;renderToast();editing=null;asg=null;renderAll();route();window.scrollTo(0,0);}
+function logout(){who='';store.set('tues.who','');adminPass='';store.set('tues.admin','');sheet=null;toast=null;renderToast();editing=null;asg=null;renderAll();route();window.scrollTo(0,0);}
 
 /* 스케줄 투표 */
 const VL={y:'참석',n:'불참',m:'미정'};
@@ -865,13 +872,13 @@ function renderAll(){renderAlbum();renderTeam();renderList(false);renderList(tru
 const ta=document.getElementById('paste-text');
 ta.addEventListener('paste',()=>setTimeout(runPaste,80));
 document.getElementById('paste-go').addEventListener('click',runPaste);
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target instanceof Element&&(e.target.id==='login-name'||e.target.id==='login-pass')){e.preventDefault();login();}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target instanceof Element&&(e.target.id==='login-name'||e.target.id==='login-pass'||e.target.id==='login-admin')){e.preventDefault();login();}});
 document.addEventListener('paste',e=>{const t=e.target;if(!editing||!(t instanceof Element)||!t.dataset.arr||!t.closest('.srow'))return;
   const l=parseSongLines(e.clipboardData?e.clipboardData.getData('text'):'');if(!l.length)return;e.preventDefault();
   const arr=editing.draft[t.dataset.arr],i=+t.dataset.i;arr.splice(i,arr[i].title.trim()?0:1,...l);renderEdit();});
 document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof Element))return;
   if(t.id==='paste-text'){document.getElementById('paste-err').textContent='';return;}
-  if(t.id==='login-name'||t.id==='login-pass'){document.getElementById('login-err').textContent='';return;}
+  if(t.id==='login-name'||t.id==='login-pass'||t.id==='login-admin'){if(t.id==='login-name'&&t.value.trim()!==ADMIN)document.getElementById('admin-fld').hidden=true;document.getElementById('login-err').textContent='';return;}
   if(editing&&t.closest('#v-edit')&&(t.dataset.f||t.dataset.arr)){const d=editing.draft;
     if(t.dataset.arr){const a=d[t.dataset.arr],i=+t.dataset.i;if(t.dataset.f)a[i][t.dataset.f]=t.value;else a[i]=t.value;}else d[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;
     const er=document.getElementById('ed-err');if(er)er.textContent='';}});
