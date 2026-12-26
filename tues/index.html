@@ -522,6 +522,17 @@ function pull(){if(pulling)return pulling;pulling=(async()=>{const q=queue.lengt
 function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue=[];logout();}
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
+/* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
+const BUILD='20261226022211';
+const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
+async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
+  if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
+  let last='';try{last=sessionStorage.getItem('tues.tried')||'';}catch(e){}
+  const [lv,lt]=last.split('|');if(lv===v&&Date.now()-lt<300000)return;
+  try{sessionStorage.setItem('tues.tried',v+'|'+Date.now());}catch(e){return;}
+  location.replace(location.pathname+'?v='+v+location.hash);}
+if(location.search)history.replaceState(null,'',location.pathname+location.hash);
+setInterval(checkBuild,60000);document.addEventListener('visibilitychange',checkBuild);setTimeout(checkBuild,3000);
 
 /* 보기 */
 const kv=(rows,cls)=>`<table class="kv${cls?' '+cls:''}">${rows.map(r=>`<tr><th>${esc(r[0])}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
