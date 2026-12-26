@@ -527,7 +527,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226102903';
+const BUILD='20261226103235';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -845,7 +845,7 @@ const orgRows=(g,sub)=>kv(grp(g,sub).map(r=>orgRow(r[1])));
 const plainNames=l=>uniq(l).map(n=>nameBtn(n,n)).join(', ')||dash;
 const leadRow=t=>['팀장',plainNames((DATA.leads||{})[t])];
 function orgHtml(){const left=DATA.members.filter(n=>!Object.keys(DATA.org).some(k=>orgOf(k).includes(n))&&!uniq(DATA.pray).includes(n));
-  return `<div><p class="sec">1. 예배</p>${kv([['화요모임 책임자',plainNames(DATA.lead)],['예배인도자',plainNames(orgOf('예배인도자'))]],'wide')}</div><div><p class="sec">2. 찬양팀</p>${kv([leadRow(W)].concat(grp(W).map(r=>orgRow(r[1]))))}<p class="sub2">Band</p>${orgRows(W,'Band')}<p class="sub2">싱어</p>${orgRows(W,'싱어')}</div><div><p class="sec">3. 행정팀</p>${kv([leadRow(A)])}${ORG_A.map(([t,l])=>`<p class="sub2">${esc(t)}</p>${kv([leadRow(t)].concat(l.map(orgRow)))}`).join('')}</div><div><p class="sec">4. 중보기도팀</p>${kv([leadRow('중보기도팀'),['팀원',plainNames(uniq(DATA.pray).filter(n=>!((DATA.leads||{})['중보기도팀']||[]).includes(n)))]])}</div>${left.length?'<div>'+kv([['역할 미정',plainNames(left)]])+'</div>':''}`;}
+  return `<div><p class="sec">1. 예배</p>${kv([['화요모임 책임자',plainNames(DATA.lead)],['예배인도자',plainNames(orgOf('예배인도자'))]],'wide')}</div><div><p class="sec">2. 찬양팀</p>${kv([leadRow(W)].concat(grp(W).map(r=>orgRow(r[1]))))}<p class="sub2">Band</p>${orgRows(W,'Band')}<p class="sub2">싱어</p>${orgRows(W,'싱어')}</div><div><p class="sec">3. 행정팀</p>${kv([leadRow(A)])}${ORG_A.map(([t,l])=>`<p class="sub2">${esc(t)}</p>${kv([leadRow(t)].concat(l.map(r=>(DATA.leads||{})[r]?[r+' 팀장',plainNames(DATA.leads[r])]:orgRow(r))))}`).join('')}</div><div><p class="sec">4. 중보기도팀</p>${kv([leadRow('중보기도팀'),['팀원',plainNames(uniq(DATA.pray).filter(n=>!((DATA.leads||{})['중보기도팀']||[]).includes(n)))]])}</div>${left.length?'<div>'+kv([['역할 미정',plainNames(left)]])+'</div>':''}`;}
 function renderInfo(){
   document.getElementById('songpass').textContent=pass;
   document.getElementById('fb-out').innerHTML=DATA.feedback.map(f=>`<p class="sec">${esc(f.title)}</p><ul class="plain">${f.items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('');}

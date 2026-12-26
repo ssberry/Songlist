@@ -22,6 +22,7 @@ jobs:
     env:
       PROJECT_REF: hltgpfjqdtvmmitococf
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: 표와 저장소 만들기
@@ -32,6 +33,18 @@ jobs:
               "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
               -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @-)
             case "$code" in 200|201) echo "적용됨: $f";; *) echo "::error title=SQL 실패::$f $code"; exit 1;; esac
+          done
+      - name: 잠근 자료 넣기
+        # 이름이 든 자료는 tools/import_pack.py seal로 잠가 tues/server/in/에 올린다. 내용은 기록에 찍지 않는다
+        run: |
+          shopt -s nullglob; packs=(tues/server/in/*.bin); [ ${#packs[@]} -gt 0 ] || exit 0
+          python3 -c "import cryptography" 2>/dev/null || pip install --quiet cryptography
+          for f in "${packs[@]}"; do
+            python3 -c "import sys,json; sys.path.insert(0,'tools'); import import_pack as p; json.dump({'query':p.unseal(sys.argv[1])['sql']},open('/tmp/q.json','w'))" "$f"
+            code=$(curl -sS -o /tmp/r -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @/tmp/q.json)
+            rm -f /tmp/q.json
+            case "$code" in 200|201) echo "적용됨: $f";; *) echo "::error title=자료 넣기 실패::$f $code"; exit 1;; esac
           done
       - name: 함수 배포
         run: npx --yes supabase@2 functions deploy tues-board --workdir tues/server --yes --project-ref "$PROJECT_REF" --no-verify-jwt
