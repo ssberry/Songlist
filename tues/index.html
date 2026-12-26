@@ -305,6 +305,7 @@ details.who>.acts{margin-top:8px}
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">💡</span>피드백</span><span></span></summary><div class="rb"><div id="fb-out"></div></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">🎼</span>송폼에디터</span><span></span></summary><div class="rb"><table class="kv"><tr><th>링크</th><td><a href="https://ssberry.github.io/Songlist/" target="_blank" rel="noopener" style="margin:0;font-size:15px">송폼에디터 열기</a></td></tr><tr><th>비밀번호</th><td class="num b" id="songpass"></td></tr></table></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">🎧</span>찬양 곡 조사</span><span></span></summary><div class="rb"><table class="kv"><tr><th>조사</th><td><a href="https://ssberry.github.io/TuesWorship/" target="_blank" rel="noopener" style="margin:0;font-size:15px">곡 조사 열기</a></td></tr><tr><th>결과</th><td><a href="https://ssberry.github.io/TuesWorship/results.html" target="_blank" rel="noopener" style="margin:0;font-size:15px">결과 보기</a></td></tr></table></div></details>
+  <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">📸</span>인스타그램</span><span></span></summary><div class="rb"><table class="kv"><tr><th>링크</th><td><a href="https://www.instagram.com/tue.worship" target="_blank" rel="noopener" style="margin:0;font-size:15px">@tue.worship</a></td></tr></table></div></details>
  </article>
 </section>
 
@@ -527,7 +528,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226103235';
+const BUILD='20261226103351';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
