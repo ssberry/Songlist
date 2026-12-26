@@ -26,10 +26,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: 표와 저장소 만들기
         run: |
-          code=$(jq -Rs '{query: .}' tues/server/sql/tues_board.sql | curl -sS -o /tmp/r -w '%{http_code}' -X POST \
-            "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-            -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @-)
-          case "$code" in 200|201) echo "표 준비됨";; *) echo "::error title=표 만들기 실패::$code $(head -c 300 /tmp/r)"; exit 1;; esac
+          for f in tues/server/sql/tues_board.sql tues/server/sql/once/*.sql; do
+            [ -f "$f" ] || continue
+            code=$(jq -Rs '{query: .}' "$f" | curl -sS -o /tmp/r -w '%{http_code}' -X POST \
+              "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @-)
+            case "$code" in 200|201) echo "적용됨: $f";; *) echo "::error title=SQL 실패::$f $code"; exit 1;; esac
+          done
       - name: 함수 배포
         run: npx --yes supabase@2 functions deploy tues-board --workdir tues/server --yes --project-ref "$PROJECT_REF" --no-verify-jwt
       - name: 확인
