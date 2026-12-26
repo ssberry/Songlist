@@ -238,11 +238,15 @@ details.who>.acts{margin-top:8px}
 .fld[hidden]{display:none!important}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld label,.fld .lab{font-size:13px;font-weight:600}
-.srow{display:grid;grid-template-columns:4.2em 1fr auto;gap:6px;padding:8px 0;border-top:1px solid var(--line)}
-.srow:first-child{border-top:0;padding-top:0}
+.srows{display:flex;flex-direction:column;gap:14px;margin:4px 0 10px}
+.srow{display:grid;grid-template-columns:4.2em 1fr 6.2em;gap:6px;padding:4px 10px 10px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;background:var(--bg)}
+.srow .sh{grid-column:1/4;display:flex;align-items:center;justify-content:space-between;font-weight:700;color:var(--accent)}
+.srow .x{min-width:40px;height:36px;margin-right:-8px;padding:0 10px;border:0;background:none;color:var(--muted);font-size:14px;cursor:pointer}
+.srow .x.ask{color:var(--warn);font-weight:700}
 .srow .full{grid-column:1/4}
+.srow .tt{grid-column:2/4}
 .srow .ref{grid-column:1/3}
-.srow select{width:auto;min-width:6em;padding:9px 6px}
+.srow select{width:100%;padding:9px 6px}
 .irow{display:grid;grid-template-columns:1fr auto;gap:6px}
 .rrow{display:grid;grid-template-columns:6.4em 1fr;gap:8px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
 .rrow:first-of-type{border-top:0}
@@ -523,7 +527,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226024928';
+const BUILD='20261226102903';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -725,7 +729,7 @@ function openEdit(date,k){if(k==='fixed'){openFixed(fixedSlot(date));return;}con
 const fld=(label,f,ph,type)=>`<div class="fld"><label for="ed-${f}">${label}</label><input type="${type||'text'}" id="ed-${f}" data-f="${f}" value="${esc(editing.draft[f]||'')}"${ph?` placeholder="${esc(ph)}"`:''}></div>`;
 const area=(label,f)=>`<div class="fld"><label for="ed-${f}">${label}</label><textarea id="ed-${f}" data-f="${f}">${esc(editing.draft[f]||'')}</textarea></div>`;
 const songForm=(arr,label)=>{const inp=(i,x,f,ph,al,cls)=>`<input type="${f==='ref'?'url':'text'}"${cls?` class="${cls}"`:''} id="ed-${arr}-${i}-${f}" data-arr="${arr}" data-i="${i}" data-f="${f}" value="${esc(x[f]||'')}" placeholder="${ph}" aria-label="${i+1}번째 곡 ${al}">`;
-  return `<div class="fld"><span class="lab">${label}</span><div>${editing.draft[arr].map((x,i)=>`<div class="srow">${inp(i,x,'key','키','키')}${inp(i,x,'title','제목','제목')}<button type="button" class="btn quiet sm" data-del="${arr}|${i}">삭제</button>${inp(i,x,'sub','(부제)','부제','full')}${inp(i,x,'ref','레퍼런스 링크','레퍼런스 링크','ref')}<select id="ed-${arr}-${i}-type" data-arr="${arr}" data-i="${i}" data-f="type" aria-label="${i+1}번째 곡 레퍼런스 유형"><option value="">유형</option>${TYPES.map(y=>`<option${y===x.type?' selected':''}>${y}</option>`).join('')}</select></div>`).join('')}</div><div class="acts"><button type="button" class="btn line sm" data-add="${arr}">곡 추가</button></div></div>`;};
+  return `<div class="fld"><span class="lab">${label}</span><div class="srows">${editing.draft[arr].map((x,i)=>`<div class="srow"><div class="sh"><span class="num">${i+1}</span><button type="button" class="x" data-del="${arr}|${i}" aria-label="${i+1}번째 곡 삭제">✕</button></div>${inp(i,x,'key','키','키')}${inp(i,x,'title','제목','제목','tt')}${inp(i,x,'sub','(부제)','부제','full')}${inp(i,x,'ref','레퍼런스 링크','레퍼런스 링크','ref')}<select id="ed-${arr}-${i}-type" data-arr="${arr}" data-i="${i}" data-f="type" aria-label="${i+1}번째 곡 레퍼런스 유형"><option value="">유형</option>${TYPES.map(y=>`<option${y===x.type?' selected':''}>${y}</option>`).join('')}</select></div>`).join('')}</div><div class="acts"><button type="button" class="btn line sm" data-add="${arr}">곡 추가</button></div></div>`;};
 const listForm=(arr,label,type,add)=>`<div class="fld"><span class="lab">${label}</span>${editing.draft[arr].map((x,i)=>`<div class="irow"><input type="${type}" id="ed-${arr}-${i}" data-arr="${arr}" data-i="${i}" value="${esc(x)}" aria-label="${i+1}번째 ${label}"><button type="button" class="btn quiet sm" data-del="${arr}|${i}">삭제</button></div>`).join('')}<div class="acts"><button type="button" class="btn line sm" data-add="${arr}">${add}</button></div></div>`;
 function formHtml(){const {k,draft}=editing;
   if(k==='vote')return fld('제목','title')+listForm('dates','날짜','date','날짜 추가')+fld('마감일','until','','date');
@@ -937,7 +941,7 @@ document.addEventListener('click',async e=>{const t=e.target;if(!(t instanceof E
   if(t.closest('[data-edit-cancel]')){const back=editing&&editing.from||'dates';editing=null;location.hash='#'+back;return;}
   if(t.closest('[data-edit-save]')){saveEdit();return;}
   if(editing&&(b=t.closest('[data-add]'))){const a=b.dataset.add,flat=a==='items'||a==='dates';editing.draft[a].push(flat?'':{key:'',title:'',sub:'',ref:'',type:'',note:''});renderEdit();const el=document.getElementById('ed-'+a+'-'+(editing.draft[a].length-1)+(flat?'':'-key'));if(el)el.focus();return;}
-  if(editing&&(b=t.closest('[data-del]'))){const a=b.dataset.del.split('|');editing.draft[a[0]].splice(+a[1],1);renderEdit();return;}
+  if(editing&&(b=t.closest('[data-del]'))){if(b.classList.contains('x')&&!b.classList.contains('ask')){const q=b.dataset.del.split('|'),o=editing.draft[q[0]][+q[1]];if(o.title||o.ref){b.classList.add('ask');b.textContent='삭제할까요?';return;}}const a=b.dataset.del.split('|');editing.draft[a[0]].splice(+a[1],1);renderEdit();return;}
   if(editing&&(b=t.closest('[data-rdel]'))){const a=b.dataset.rdel.split('|');editing.draft.roles[a[0]]=editing.draft.roles[a[0]].filter(m=>m!==a[1]);renderEdit();return;}
   if(t.id==='paste-apply')applyProposals();});
 document.addEventListener('toggle',e=>{const t=e.target;if(!(t instanceof Element)||!t.matches('details.row'))return;
