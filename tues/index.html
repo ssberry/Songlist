@@ -296,7 +296,7 @@ details.who>.acts{margin-top:8px}
  <article class="card">
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">📍</span>예배장소</span><span></span></summary><div class="rb"><div><p>ESF순천여수지구 회관</p><p class="meta">순천시 북문길 165, 3층</p><p class="meta">주차 공간 없음. 골목길 이용, 옆 건물 주차장 금지</p></div></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">⏰</span>시간표</span><span></span></summary><div class="rb"><table class="kv times num"><tr><th>18:00</th><td>당일 연습</td></tr><tr><th>19:15</th><td>중보기도</td></tr><tr><th>19:30</th><td>환영과 초청</td></tr><tr><th>19:33</th><td>찬양과 경배</td></tr><tr><th>20:13</th><td>경배와 기도</td></tr><tr><th>20:15</th><td>블레싱</td></tr><tr><th>20:17</th><td>말씀 선포</td></tr><tr><th>20:55</th><td>광고</td></tr><tr><th>20:57</th><td>파송 찬양</td></tr><tr><th>21:00</th><td>다음 주 연습</td></tr><tr><th>22:00</th><td>마무리</td></tr></table></div></details>
-  <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">🤝</span>규칙</span><span></span></summary><div class="rb"><ul class="plain"><li>호칭은 OO형제님, OO자매님</li><li>감사의 언어 사용</li><li>공동체의 질서 존중</li><li>교파와 신앙적 특성 존중</li></ul><ul class="plain"><li>연습은 한 주 전 화요일 모임 뒤와 당일, 두 번</li><li>한 주 전 연습에 참여한 사람만 당일에 섬김</li><li>라인업은 매월 참석 투표 뒤 확정</li><li>악보는 메인 인도자가 공유</li></ul></div></details>
+  <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">🤝</span>규칙</span><span></span></summary><div class="rb"><ul class="plain"><li>호칭은 OO형제님, OO자매님</li><li>감사의 언어 사용</li><li>공동체의 질서 존중</li><li>교파와 신앙적 특성 존중</li><li>이성교제, 금전거래 각별히 주의</li><li>필요한 수칙은 추가될 수 있음</li></ul><ul class="plain"><li>연습은 한 주 전 화요일 모임 뒤와 당일, 두 번</li><li>한 주 전 연습에 참여한 사람만 당일에 섬김</li><li>라인업은 매월 참석 투표 뒤 확정</li><li>악보는 메인 인도자가 공유</li></ul></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">📇</span>팀/멤버</span><span></span></summary><div class="rb" id="team-out"></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">💡</span>피드백</span><span></span></summary><div class="rb"><div id="fb-out"></div></div></details>
   <details class="row"><summary class="nsum"><span class="rt"><span class="ico" aria-hidden="true">🎼</span>송폼에디터</span><span></span></summary><div class="rb"><table class="kv"><tr><th>링크</th><td><a href="https://ssberry.github.io/Songlist/" target="_blank" rel="noopener" style="margin:0;font-size:15px">송폼에디터 열기</a></td></tr><tr><th>비밀번호</th><td class="num b" id="songpass"></td></tr></table></div></details>
@@ -523,7 +523,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226023338';
+const BUILD='20261226024928';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -840,7 +840,7 @@ const orgRow=r=>[short(r),orgOf(r).length?orgOf(r).map(n=>[n,orgName(n,r)]).sort
 const orgRows=(g,sub)=>kv(grp(g,sub).map(r=>orgRow(r[1])));
 const plainNames=l=>uniq(l).map(n=>nameBtn(n,n)).join(', ')||dash;
 const leadRow=t=>['팀장',plainNames((DATA.leads||{})[t])];
-function orgHtml(){const left=DATA.members.filter(n=>!Object.keys(DATA.org).some(k=>orgOf(k).includes(n)));
+function orgHtml(){const left=DATA.members.filter(n=>!Object.keys(DATA.org).some(k=>orgOf(k).includes(n))&&!uniq(DATA.pray).includes(n));
   return `<div><p class="sec">1. 예배</p>${kv([['화요모임 책임자',plainNames(DATA.lead)],['예배인도자',plainNames(orgOf('예배인도자'))]],'wide')}</div><div><p class="sec">2. 찬양팀</p>${kv([leadRow(W)].concat(grp(W).map(r=>orgRow(r[1]))))}<p class="sub2">Band</p>${orgRows(W,'Band')}<p class="sub2">싱어</p>${orgRows(W,'싱어')}</div><div><p class="sec">3. 행정팀</p>${kv([leadRow(A)])}${ORG_A.map(([t,l])=>`<p class="sub2">${esc(t)}</p>${kv([leadRow(t)].concat(l.map(orgRow)))}`).join('')}</div><div><p class="sec">4. 중보기도팀</p>${kv([leadRow('중보기도팀'),['팀원',plainNames(uniq(DATA.pray).filter(n=>!((DATA.leads||{})['중보기도팀']||[]).includes(n)))]])}</div>${left.length?'<div>'+kv([['역할 미정',plainNames(left)]])+'</div>':''}`;}
 function renderInfo(){
   document.getElementById('songpass').textContent=pass;
