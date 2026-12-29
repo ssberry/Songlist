@@ -127,7 +127,7 @@ async function uploadUrl(b: Any, who: string): Promise<unknown> {
   return { asset, url: STORE + j.url };
 }
 async function urls(b: Any): Promise<unknown> {
-  const paths = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif)$/.test(p)).slice(0, 500);
+  const paths = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif|pdf)$/.test(p)).slice(0, 500);
   if (!paths.length) return { urls: {}, ttl: URL_TTL };
   const r = await fetch(STORE + "/object/sign/tues", { method: "POST", headers: sbHeaders(JSON_H), body: JSON.stringify({ expiresIn: URL_TTL, paths }) });
   const j = await r.json().catch(() => null);

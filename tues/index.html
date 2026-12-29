@@ -499,9 +499,9 @@ async function delSheet(id){const x=scores.find(s=>s.id===id);if(!x||!isAdmin()|
 /* 이미지 주소는 서버가 7일짜리로 내려준다. 기기에 적어 두고 하루 남으면 새로 받는다 */
 let urlMap={};try{urlMap=JSON.parse(store.get('tues.urls')||'{}')||{};}catch(e){}
 const pathOf=x=>x.asset+'.'+x.ext,urlOf=x=>{const u=urlMap[pathOf(x)];return u?u.u:'';};
-async function ensureUrls(){const need=scores.map(pathOf).filter(p=>!urlMap[p]||urlMap[p].exp-Date.now()<864e5);if(!need.length)return;
+async function ensureUrls(){const all=scores.concat(notices.filter(n=>n.file).map(n=>n.file)),need=all.map(pathOf).filter(p=>!urlMap[p]||urlMap[p].exp-Date.now()<864e5);if(!need.length)return;
   const r=await call('urls',{paths:need}),exp=Date.now()+r.ttl*1000,keep={};Object.keys(r.urls).forEach(p=>{urlMap[p]={u:r.urls[p],exp};});
-  scores.forEach(x=>{const p=pathOf(x);if(urlMap[p])keep[p]=urlMap[p];});urlMap=keep;store.set('tues.urls',JSON.stringify(urlMap));}
+  all.forEach(x=>{const p=pathOf(x);if(urlMap[p])keep[p]=urlMap[p];});urlMap=keep;store.set('tues.urls',JSON.stringify(urlMap));}
 const okScore=x=>/^[0-9a-f-]+$/.test(str(x.asset))&&(x.slot==='fixed'||x.slot==='fixed12'||validDate(x.slot)||isAlbum(str(x.slot))||isCard(str(x.slot)))&&/^(png|jpg|webp|gif)$/.test(str(x.ext))&&typeof x.ts==='number';
 function scoresChanged(){renderList(false);renderList(true);renderAlbum();renderTeam();renderSheet();renderNew();if(box)renderPhoto();}
 async function sendFile(f,ext,seed){const r=await call('upload',Object.assign({ext},seed||{})),p=await fetch(r.url,{method:'PUT',headers:{'content-type':f.type,'x-upsert':'true'},body:f});if(!p.ok)throw new Error('upload');return r.asset;}
@@ -532,7 +532,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261226103716';
+const BUILD='20261229004621';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -642,8 +642,8 @@ function openVote(id){const v=votes.find(x=>x.id===id);let draft;
 
 /* 공지 */
 const BOARD_URL='https://ssberry.github.io/Songlist/tues/',TARGETS=['전체','찬양팀','행정팀','인도자'];
-const cleanNotice=n=>{n.read=uniq(n.read);n.resp=uniq(n.resp);if(!TARGETS.includes(n.target))n.target='전체';n.ask=str(n.ask);n.until=validDate(n.until)?n.until:'';};
-const saveNotice=n=>put('notice',n.id,{title:n.title,body:n.body,pin:!!n.pin,until:n.until,target:n.target,ask:n.ask,at:n.at,ts:n.ts});
+const cleanNotice=n=>{n.read=uniq(n.read);n.resp=uniq(n.resp);if(!TARGETS.includes(n.target))n.target='전체';n.ask=str(n.ask);n.until=validDate(n.until)?n.until:'';if(!(n.file&&/^[0-9a-f-]+$/.test(str(n.file.asset))&&n.file.ext==='pdf'))delete n.file;};
+const saveNotice=n=>put('notice',n.id,{title:n.title,body:n.body,pin:!!n.pin,until:n.until,target:n.target,ask:n.ask,at:n.at,ts:n.ts,...(n.file?{file:n.file}:{})});
 const saveRead=()=>{const o={};notices.forEach(n=>{if(n.read.includes(who))o[n.id]=1;});put('read',who,o);};
 const nOpen=new Set();
 const audience=n=>n.target==='전체'?DATA.members:DATA.teams[n.target];
@@ -656,6 +656,7 @@ function renderNotices(){const list=notices.filter(forMe).sort((a,b)=>(isPin(b)?
   if(!list.length&&!vs.length){document.getElementById('notice-out').innerHTML=h+'<p class="meta">공지 없음</p>';return;}
   h+='<article class="card">'+vs.map(voteHtml).join('')+list.map(n=>{const au=audience(n),rd=au.filter(x=>n.read.includes(x)),un=au.filter(x=>!n.read.includes(x)),mine=n.resp.includes(who);
     let b=`<p style="white-space:pre-wrap">${esc(n.body)}</p>`;
+    if(n.file&&urlOf(n.file)){const u=urlOf(n.file);b+=`<div><p class="b">📎 ${esc(n.file.name)}</p><div class="acts left" style="margin-top:8px"><a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener">열기</a><a class="btn line sm" href="${esc(u+'&download='+encodeURIComponent(n.file.name))}">다운로드</a></div></div>`;}
     if(n.ask)b+=`<div class="acts">${isMember()?`<button type="button" class="btn sm${mine?' quiet':''}" data-nask="${esc(n.id)}" aria-pressed="${mine}">${esc(n.ask)}${mine?' 완료':''}</button>`:''}<span class="meta">${esc(n.ask)} ${n.resp.length}명${n.resp.length?' · '+esc(n.resp.join(', ')):''}</span></div>`;
     b+=`<details class="who"><summary class="meta num">읽음 ${rd.length}/${au.length}</summary><p class="meta">안 읽음 · ${esc(un.join(', ')||'없음')}</p>${isAdmin()&&un.length?`<div class="acts"><button type="button" class="btn quiet sm" data-nremind="${esc(n.id)}">재알림 글 복사</button></div>`:''}</details>`;
     if(isAdmin())b+=`<div class="acts"><button type="button" class="btn line sm" data-nedit="${esc(n.id)}">수정</button></div>`;

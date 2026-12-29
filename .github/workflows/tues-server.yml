@@ -40,7 +40,7 @@ jobs:
           shopt -s nullglob; packs=(tues/server/in/*.bin); [ ${#packs[@]} -gt 0 ] || exit 0
           python3 -c "import cryptography" 2>/dev/null || pip install --quiet cryptography
           for f in "${packs[@]}"; do
-            python3 -c "import sys,json; sys.path.insert(0,'tools'); import import_pack as p; json.dump({'query':p.unseal(sys.argv[1])['sql']},open('/tmp/q.json','w'))" "$f"
+            python3 tues/server/put_files.py "$f"
             code=$(curl -sS -o /tmp/r -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
               -H "authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'content-type: application/json' --data-binary @/tmp/q.json)
             rm -f /tmp/q.json
