@@ -43,6 +43,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .two.one{grid-template-columns:1fr}
 .alb{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
 .alb button{padding:0;border:0;background:var(--none-bg);aspect-ratio:1;border-radius:6px;overflow:hidden;cursor:pointer}
+.alb .vid{position:relative}
+.alb .vid::after{content:'▶\FE0E';position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:36px;text-align:center;text-indent:2px}
 .alb.sh{margin-top:0}
 .alb.sh button{aspect-ratio:3/4;background:#fff;border:1px solid var(--line)}
 .alb.sh img{object-fit:contain!important}
@@ -59,7 +61,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .phbot{min-height:64px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 .phbot span{flex:1;font-size:13px}
 .phmid{flex:1;min-height:0;position:relative}
-.phmid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.phmid img,.phmid video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .pharr{width:44px;height:40px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:none;color:#fff;font-size:24px;line-height:1;cursor:pointer}
 .pharr:disabled{opacity:.3}
 .score{margin:0;display:flex;flex-direction:column;gap:10px}
@@ -447,7 +449,7 @@ function openSheet(k){sheet={slot:k,from:isCard(k)?'info':isAlbum(k)?'album':loc
 function renderSheet(){const out=document.getElementById('sheets-out');if(!sheet){out.innerHTML='';return;}
   const l=slotScores(sheet.slot),can=isAdmin()&&assetsNs&&dbNs;
   let h=`<article class="card"><header class="ch"><h2 class="num">${esc(slotName(sheet.slot))}</h2><button type="button" class="btn quiet sm" data-sheet-back="1" style="margin-left:auto">돌아가기</button></header><div class="pad">`;
-  if(l.length&&downNs&&!isCard(sheet.slot))h+=`<div class="two${isAlbum(sheet.slot)?' one':''}"><button type="button" class="btn" data-sheet-imgs="1">${allAt&&allAt<l.length?'이어서 받기 '+(allAt+1)+'/'+l.length:'전체다운(이미지)'}</button>${isAlbum(sheet.slot)?'':'<button type="button" class="btn" data-sheet-all="1">전체다운(PDF)</button>'}</div>`;
+  if(l.length&&downNs&&!isCard(sheet.slot))h+=`<div class="two${isAlbum(sheet.slot)?' one':''}"><button type="button" class="btn" data-sheet-imgs="1">${allAt&&allAt<l.length?'이어서 받기 '+(allAt+1)+'/'+l.length:isAlbum(sheet.slot)?'전체다운':'전체다운(이미지)'}</button>${isAlbum(sheet.slot)?'':'<button type="button" class="btn" data-sheet-all="1">전체다운(PDF)</button>'}</div>`;
   if(can)h+=`<div class="acts"><label class="btn line sm" for="sheet-file">${upBusy?'올리는 중':'이미지 올리기'}</label><input type="file" id="sheet-file" class="vh" accept="image/png,image/jpeg,image/webp,image/gif" multiple${upBusy?' disabled':''}></div>`;
   h+=`<p class="err" id="sheet-msg" aria-live="polite">${esc(sheetMsg)}</p>`;
   if(!l.length)h+=`<p class="meta">${scoreState==='load'?'불러오는 중':scoreState==='off'?(isCard(sheet.slot)?'소개를':isAlbum(sheet.slot)?'사진을':'악보를')+' 불러올 수 없습니다. 잠시 뒤 다시 열어 주세요.':isCard(sheet.slot)?'올린 소개 없음':isAlbum(sheet.slot)?'올린 사진 없음':'올린 악보 없음'}</p>`;
@@ -485,7 +487,7 @@ async function downImages(){if(allBusy||!downNs||!sheet)return;const slot=sheet.
   allBusy=true;let i=allAt<l.length?allAt:0,m='';const here=()=>sheet&&sheet.slot===slot&&location.hash==='#sheets';
   try{for(;i<l.length&&here();i++){setSheetMsg((i+1)+'/'+l.length+' 저장 중');const r=await fetch(urlOf(l[i]));if(!r.ok)throw new Error('http');const b=await r.blob();
       for(let n=0;;n++){try{await downNs.save({filename:scoreFile(l[i],i),data:b});break;}catch(e){if(!e||e.code!=='rate_limited'||n>=6||!here())throw e;setSheetMsg((i+1)+'/'+l.length+' 잠시 기다리는 중');await new Promise(k=>setTimeout(k,4000));}}}
-    if(i>=l.length){i=0;m=l.length+'장 저장함';}}
+    if(i>=l.length){i=0;m=l.length+(l.some(isVid)?'개':'장')+' 저장함';}}
   catch(e){m=(e&&e.code==='declined'?'멈췄습니다. ':'저장하지 못했습니다. ')+(i?'이어서 받기를 누르면 '+(i+1)+'번째 장부터 받습니다.':'다시 눌러 주세요.');}
   allBusy=false;if(here()){allAt=i;sheetMsg=m;renderSheet();}}
 async function downAll(){if(allBusy||!downNs||!sheet)return;const slot=sheet.slot,l=slotScores(slot);if(!l.length)return;
@@ -498,11 +500,13 @@ async function delSheet(id){const x=scores.find(s=>s.id===id);if(!x||!isAdmin()|
   askDel='';try{await dbNs.doc('scores/'+id).delete();try{await assetsNs.delete(x.asset);}catch(e){}}catch(e){setSheetMsg('삭제하지 못했습니다.');}}
 /* 이미지 주소는 서버가 7일짜리로 내려준다. 기기에 적어 두고 하루 남으면 새로 받는다 */
 let urlMap={};try{urlMap=JSON.parse(store.get('tues.urls')||'{}')||{};}catch(e){}
+/* 영상(mp4)은 같은 이름의 jpg가 표지다 */
+const isVid=x=>x.ext==='mp4',cover=x=>isVid(x)?{asset:x.asset,ext:'jpg'}:x;
 const pathOf=x=>x.asset+'.'+x.ext,urlOf=x=>{const u=urlMap[pathOf(x)];return u?u.u:'';};
-async function ensureUrls(){const all=scores.concat(notices.filter(n=>n.file).map(n=>n.file)),need=all.map(pathOf).filter(p=>!urlMap[p]||urlMap[p].exp-Date.now()<864e5);if(!need.length)return;
+async function ensureUrls(){const all=scores.concat(scores.filter(isVid).map(cover),notices.filter(n=>n.file).map(n=>n.file)),need=all.map(pathOf).filter(p=>!urlMap[p]||urlMap[p].exp-Date.now()<864e5);if(!need.length)return;
   const r=await call('urls',{paths:need}),exp=Date.now()+r.ttl*1000,keep={};Object.keys(r.urls).forEach(p=>{urlMap[p]={u:r.urls[p],exp};});
   all.forEach(x=>{const p=pathOf(x);if(urlMap[p])keep[p]=urlMap[p];});urlMap=keep;store.set('tues.urls',JSON.stringify(urlMap));}
-const okScore=x=>/^[0-9a-f-]+$/.test(str(x.asset))&&(x.slot==='fixed'||x.slot==='fixed12'||validDate(x.slot)||isAlbum(str(x.slot))||isCard(str(x.slot)))&&/^(png|jpg|webp|gif)$/.test(str(x.ext))&&typeof x.ts==='number';
+const okScore=x=>/^[0-9a-f-]+$/.test(str(x.asset))&&(x.slot==='fixed'||x.slot==='fixed12'||validDate(x.slot)||isAlbum(str(x.slot))||isCard(str(x.slot)))&&(/^(png|jpg|webp|gif)$/.test(str(x.ext))||x.ext==='mp4'&&isAlbum(str(x.slot)))&&typeof x.ts==='number';
 function scoresChanged(){renderList(false);renderList(true);renderAlbum();renderTeam();renderSheet();renderNew();if(box)renderPhoto();}
 async function sendFile(f,ext,seed){const r=await call('upload',Object.assign({ext},seed||{})),p=await fetch(r.url,{method:'PUT',headers:{'content-type':f.type,'x-upsert':'true'},body:f});if(!p.ok)throw new Error('upload');return r.asset;}
 assetsNs={upload:async f=>({id:await sendFile(f,{'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif'}[f.type])}),delete:async()=>{}};
@@ -532,7 +536,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20270101093927';
+const BUILD='20270101110411';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -859,7 +863,7 @@ function renderInfo(){
 
 /* 화면 전환과 이벤트 */
 const VIEWS=['mine','dates','notice','paste','info','edit','who','assign','sheets','album'];
-function route(){let v=(location.hash||'').slice(1);const ph=v==='photo'&&!!box&&!!who;if(v==='photo')v=box?box.from:'album';if(!ph&&box){box=null;}
+function route(){let v=(location.hash||'').slice(1);const ph=v==='photo'&&!!box&&!!who;if(v==='photo')v=box?box.from:'album';if(!ph){box=null;document.getElementById('photo').innerHTML='';}
   document.getElementById('photo').hidden=!ph;document.body.style.overflow=ph?'hidden':'';if(!VIEWS.includes(v))v='notice';
   if(!who)v='who';else if(v==='who')v='notice';
   if(v==='edit'&&!editing)v='dates';if(v==='assign'&&!asg)v='notice';if(v==='sheets'&&!sheet)v='dates';
@@ -875,15 +879,18 @@ function route(){let v=(location.hash||'').slice(1);const ph=v==='photo'&&!!box&
   if(v==='who'){const el=document.getElementById('login-pass')||document.getElementById('login-name');if(el)try{el.focus({preventScroll:true});}catch(e){}}}
 /* 사진 한 장 크게 보기 */
 let box=null;
-const albGrid=(k,cls)=>`<div class="alb${cls?' '+cls:''}">${slotScores(k).map((x,i)=>`<button type="button" data-photo="${esc(x.id)}" aria-label="${esc(scoreFile(x,i))} 크게 보기"><img src="${urlOf(x)}" alt="" loading="lazy"></button>`).join('')}</div>`;
+const albGrid=(k,cls)=>`<div class="alb${cls?' '+cls:''}">${slotScores(k).map((x,i)=>`<button type="button" data-photo="${esc(x.id)}" aria-label="${esc(scoreFile(x,i))} ${isVid(x)?'영상 보기':'크게 보기'}"${isVid(x)?' class="vid"':''}><img src="${urlOf(cover(x))}" alt="" loading="lazy"></button>`).join('')}</div>`;
 function openPhoto(id){const x=scores.find(s=>s.id===id);if(!x)return;box={slot:x.slot,id,from:['sheets','mine','dates'].find(v=>location.hash==='#'+v)||'album',msg:'',ask:false};renderPhoto();location.hash='#photo';route();}
 function closePhoto(){const b=box;box=null;if(b)location.hash='#'+b.from;route();}
 function stepPhoto(n){if(!box)return;const l=slotScores(box.slot),i=l.findIndex(x=>x.id===box.id)+n;if(i<0||i>=l.length)return;box.id=l[i].id;box.msg='';box.ask=false;renderPhoto();}
 function renderPhoto(){const out=document.getElementById('photo');if(!box){out.innerHTML='';return;}
   const l=slotScores(box.slot),i=l.findIndex(x=>x.id===box.id);if(i<0){closePhoto();return;}
-  out.innerHTML=`<div class="phtop"><span class="num">${i+1}/${l.length}</span><button type="button" class="btn quiet sm" data-ph="close">닫기</button></div><div class="phmid"><img src="${urlOf(l[i])}" alt="${esc(scoreFile(l[i],i))}"></div><div class="phbot">${isAdmin()&&assetsNs&&dbNs?`<button type="button" class="btn quiet sm" data-ph="del">${box.ask?'정말 삭제':'삭제'}</button>`:''}${l.length>1?`<button type="button" class="pharr" data-ph="prev" aria-label="이전"${i?'':' disabled'}>‹</button><button type="button" class="pharr" data-ph="next" aria-label="다음"${i<l.length-1?'':' disabled'}>›</button>`:''}<span aria-live="polite">${esc(box.msg)}</span>${downNs?'<button type="button" class="btn" data-ph="down">다운로드</button>':''}</div>`;}
+  const x=l[i],top=`<div class="phtop"><span class="num">${i+1}/${l.length}</span><button type="button" class="btn quiet sm" data-ph="close">닫기</button></div>`,bot=`<div class="phbot">${isAdmin()&&assetsNs&&dbNs?`<button type="button" class="btn quiet sm" data-ph="del">${box.ask?'정말 삭제':'삭제'}</button>`:''}${l.length>1?`<button type="button" class="pharr" data-ph="prev" aria-label="이전"${i?'':' disabled'}>‹</button><button type="button" class="pharr" data-ph="next" aria-label="다음"${i<l.length-1?'':' disabled'}>›</button>`:''}<span aria-live="polite">${esc(box.msg)}</span>${downNs?'<button type="button" class="btn" data-ph="down">다운로드</button>':''}</div>`,old=out.querySelector('video');
+  if(old&&old.dataset.id===x.id&&old.getAttribute('src')){out.querySelector('.phtop').outerHTML=top;out.querySelector('.phbot').outerHTML=bot;return;}
+  out.innerHTML=top+`<div class="phmid">${isVid(x)?`<video data-id="${esc(x.id)}" src="${urlOf(x)}" poster="${urlOf(cover(x))}" controls playsinline preload="metadata"></video>`:`<img src="${urlOf(l[i])}" alt="${esc(scoreFile(l[i],i))}">`}</div>`+bot;}
 async function photoAct(k){if(!box)return;const l=slotScores(box.slot),i=l.findIndex(x=>x.id===box.id),x=l[i];
   if(k==='close')closePhoto();else if(k==='prev')stepPhoto(-1);else if(k==='next')stepPhoto(1);
+  else if(k==='down'&&isVid(x)){const a=document.createElement('a');a.href=urlOf(x)+'&download='+encodeURIComponent(scoreFile(x,i));document.body.appendChild(a);a.click();a.remove();}
   else if(k==='down'){let m='';try{const r=await fetch(urlOf(x));if(!r.ok)throw new Error('http');await downNs.save({filename:scoreFile(x,i),data:await r.blob()});}catch(e){if(!e||e.code!=='declined')m='사진을 길게 눌러 저장해 주세요.';}
     if(box&&box.id===x.id){box.msg=m;renderPhoto();}}
   else if(k==='del'&&isAdmin()&&assetsNs&&dbNs){if(!box.ask){box.ask=true;renderPhoto();return;}
@@ -891,8 +898,9 @@ async function photoAct(k){if(!box)return;const l=slotScores(box.slot),i=l.findI
     try{await dbNs.doc('scores/'+x.id).delete();try{await assetsNs.delete(x.asset);}catch(e){}if(box)renderPhoto();}
     catch(e){if(box){box.id=x.id;box.msg='삭제하지 못했습니다.';renderPhoto();}}}}
 /* 앨범: 날짜마다 한 묶음 */
+const albCount=l=>{const v=l.filter(isVid).length,p=l.length-v;return [p?p+'장':'',v?'영상 '+v+'개':''].filter(Boolean).join(' · ');};
 function renderAlbum(){const out=document.getElementById('album-out'),ds=allDays(),slots=[...new Set(scores.map(x=>x.slot).filter(isAlbum))].sort().reverse();
-  let h=slots.map(k=>{const l=slotScores(k),d=ds.find(x=>x.date===k.slice(6));return `<article class="card"><header class="ch"><h2 class="num">${md(k.slice(6))}</h2><span class="meta">${d?esc(d.label)+' · ':''}${l.length}장</span>${downNs?`<button type="button" class="btn quiet sm" data-alb-all="${k}" style="margin-left:auto">전체다운</button>`:''}</header><div class="pad">${albGrid(k)}</div></article>`;}).join('')||'<p>'+dash+'</p>';
+  let h=slots.map(k=>{const l=slotScores(k),d=ds.find(x=>x.date===k.slice(6));return `<article class="card"><header class="ch"><h2 class="num">${md(k.slice(6))}</h2><span class="meta">${d?esc(d.label)+' · ':''}${albCount(l)}</span>${downNs?`<button type="button" class="btn quiet sm" data-alb-all="${k}" style="margin-left:auto">전체다운</button>`:''}</header><div class="pad">${albGrid(k)}</div></article>`;}).join('')||'<p>'+dash+'</p>';
   if(isAdmin()){const past=ds.filter(d=>diff(d.date)<=0).reverse();if(past.length)h=`<div class="acts" style="margin-bottom:12px"><select id="album-date" aria-label="사진을 올릴 날짜"><option value="">사진 올릴 날짜</option>${past.map(d=>`<option value="${d.date}">${md(d.date)} ${esc(d.label)}</option>`).join('')}</select></div>`+h;}
   out.innerHTML=h;}
 function renderAll(){renderAlbum();renderTeam();renderList(false);renderList(true);renderWho();renderNotices();renderNew();}
@@ -966,9 +974,9 @@ document.addEventListener('toggle',e=>{const t=e.target;if(!(t instanceof Elemen
   if(t.dataset.n){if(t.open)nOpen.add(t.dataset.n);else nOpen.delete(t.dataset.n);
     if(t.open&&isMember()){const n=notices.find(x=>x.id===t.dataset.n);if(n&&!n.read.includes(who)){n.read.push(who);saveRead();renderNotices();renderNew();}}}},true);
 addEventListener('hashchange',route);
-document.addEventListener('keydown',e=>{if(!box)return;if(e.key==='Escape')closePhoto();else if(e.key==='ArrowLeft')stepPhoto(-1);else if(e.key==='ArrowRight')stepPhoto(1);});
+document.addEventListener('keydown',e=>{if(!box||e.target.tagName==='VIDEO'&&e.key!=='Escape')return;if(e.key==='Escape')closePhoto();else if(e.key==='ArrowLeft')stepPhoto(-1);else if(e.key==='ArrowRight')stepPhoto(1);});
 let tx=null;const phEl=document.getElementById('photo');
-phEl.addEventListener('touchstart',e=>{tx=e.touches.length===1?e.touches[0].clientX:null;},{passive:true});
+phEl.addEventListener('touchstart',e=>{tx=e.touches.length===1&&e.target.tagName!=='VIDEO'?e.touches[0].clientX:null;},{passive:true});
 phEl.addEventListener('touchend',e=>{if(tx===null)return;const d=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(d)>50&&!(window.visualViewport&&visualViewport.scale>1.05))stepPhoto(d<0?1:-1);});
 /* 열기: 암호와 이름이 기기에 있으면 바로 들어간다 */
 (async()=>{const back=who;who='';if(!pass){renderWho();route();return;}

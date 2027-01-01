@@ -52,7 +52,7 @@ async function remove(kind: string, id: string): Promise<Row[]> {
 }
 const okDoc = (x: Any): x is Row => x && typeof x.kind === "string" && typeof x.id === "string" && x.id.length > 0 && x.id.length <= 120 &&
   x.data && typeof x.data === "object" && JSON.stringify(x.data).length <= 60_000;
-const okScore = (d: Any) => typeof d.slot === "string" && ASSET.test(String(d.asset)) && EXT.test(String(d.ext)) && typeof d.ts === "number";
+const okScore = (d: Any) => typeof d.slot === "string" && ASSET.test(String(d.asset)) && (EXT.test(String(d.ext)) || d.ext === "mp4") && typeof d.ts === "number";
 
 /* 관리자 암호: 값이 아니라 소금 친 해시만 표(kind sys)에 둔다. sys는 화면에 절대 내려주지 않는다.
    아직 없으면 처음 관리자로 들어온 사람이 정한다. 10분 안에 10번 틀리면 잠시 막는다 */
@@ -104,7 +104,7 @@ async function write(b: Any, who: string): Promise<void> {
     if (o.op === "put") { await upsert([o]); continue; }
     const gone = await remove(o.kind, o.id);
     if (o.kind === "score") {
-      const paths = gone.map((x) => { const d = x.data as Any; return d.asset + "." + d.ext; });
+      const paths = gone.flatMap((x) => { const d = x.data as Any; return d.ext === "mp4" ? [d.asset + ".mp4", d.asset + ".jpg"] : [d.asset + "." + d.ext]; });
       if (paths.length) await fetch(STORE + "/object/tues", { method: "DELETE", headers: sbHeaders(JSON_H), body: JSON.stringify({ prefixes: paths }) });
     }
   }
@@ -127,7 +127,7 @@ async function uploadUrl(b: Any, who: string): Promise<unknown> {
   return { asset, url: STORE + j.url };
 }
 async function urls(b: Any): Promise<unknown> {
-  const paths = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif|pdf)$/.test(p)).slice(0, 500);
+  const paths = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif|pdf|mp4)$/.test(p)).slice(0, 500);
   if (!paths.length) return { urls: {}, ttl: URL_TTL };
   const r = await fetch(STORE + "/object/sign/tues", { method: "POST", headers: sbHeaders(JSON_H), body: JSON.stringify({ expiresIn: URL_TTL, paths }) });
   const j = await r.json().catch(() => null);
