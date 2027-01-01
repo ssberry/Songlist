@@ -419,7 +419,7 @@ const peopleOf=(f,g)=>uniq([].concat(...ROLES.filter(r=>r[0]===g).map(r=>names(f
 function summarize(k,f){
   if(k==='theme')return f.text?(f.text.length>40?f.text.slice(0,40)+'…':f.text):'-';
   if(k==='sermon')return f.title?f.title+(f.passage?' · '+f.passage:''):'-';
-  if(k==='setlist')return f.songs.length?f.songs.length+'곡'+(f.after.length?' + 적용찬양 '+f.after.length+'곡':''):'-';
+  if(k==='setlist'){const n=l=>l.filter(x=>x.title!=='-').length;return n(f.songs)?n(f.songs)+'곡'+(n(f.after)?' + 적용찬양 '+n(f.after)+'곡':''):'-';}
   if(k==='lineup'){const w=peopleOf(f,W).length,a=peopleOf(f,A).length;return w||a?'찬양팀 '+w+'명 · 행정팀 '+a+'명':'-';}
   return f.items.length?f.items.length+'건':'-';}
 function describeChange(k,before,after){
@@ -532,7 +532,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20261229004621';
+const BUILD='20270101093927';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -549,7 +549,7 @@ const dash='<span class="empty">-</span>';
 const none='<p>'+dash+'</p>';
 const orDash=x=>!x||x==='-'?dash:esc(x);
 const memoHtml=f=>f.memo?`<p class="meta">${esc(f.memo)}</p>`:'';
-const songRow=x=>`<tr><th>${orDash(x.key)}</th><td>${esc(x.title)}${x.sub?` <span class="meta">(${esc(x.sub)})</span>`:''}${x.ref||x.type||x.note?`<span class="refl">${x.ref?`<a href="${esc(x.ref)}" target="_blank" rel="noopener">ref.</a>`:''}${x.type?`<span class="st t${TYPES.indexOf(x.type)}">${esc(x.type)}</span>`:''}${x.note?`<span class="meta">${esc(x.note)}</span>`:''}</span>`:''}</td></tr>`;
+const songRow=x=>`<tr><th>${orDash(x.key)}</th><td>${orDash(x.title)}${x.sub?` <span class="meta">(${esc(x.sub)})</span>`:''}${x.ref||x.type||x.note?`<span class="refl">${x.ref?`<a href="${esc(x.ref)}" target="_blank" rel="noopener">ref.</a>`:''}${x.type?`<span class="st t${TYPES.indexOf(x.type)}">${esc(x.type)}</span>`:''}${x.note?`<span class="meta">${esc(x.note)}</span>`:''}</span>`:''}</td></tr>`;
 const msg=(role,text)=>`<div class="msg"><p class="msgh"><span aria-hidden="true">💬</span> ${role}</p><p>${esc(text)}</p></div>`;
 const grp=(g,sub)=>ROLES.filter(r=>r[0]===g&&(r[2]||'')===(sub||''));
 const roleRows=(f,list)=>kv(list.map(r=>[short(r[1]),names(f,r[1]).length?esc(names(f,r[1]).join(', ')):dash]));
