@@ -74,6 +74,19 @@ async function needAdmin(b: Any, who: string): Promise<void> {
   if (typeof b.admin === "string") await upsert([{ kind: "sys", id: "fail", data: { n: f.n + 1, at: f.at } }]);
   throw new Fail(403, "bad_admin");
 }
+/* 영상은 관리자에게만 내려준다. 화면이 계속 물어보므로 틀린 횟수는 따로 세어, 관리자 들어오기까지 막히지 않게 한다 */
+async function seesVideo(b: Any, who: string): Promise<boolean> {
+  if (who !== ADMIN || typeof b.admin !== "string" || !b.admin || b.admin.length > 60) return false;
+  const s = await sys(), f = s.failview && Date.now() - s.failview.at < WINDOW ? s.failview : { n: 0, at: Date.now() };
+  if (!s.admin || f.n >= TRIES) return false;
+  if (same(await hash(b.admin, s.admin.salt), s.admin.hash)) return true;
+  await upsert([{ kind: "sys", id: "failview", data: { n: f.n + 1, at: f.at } }]);
+  return false;
+}
+async function state(b: Any, who: string): Promise<unknown> {
+  const docs = await rows("&kind=neq.sys");
+  return { docs: await seesVideo(b, who) ? docs : docs.filter((d) => !(d.kind === "score" && (d.data as Any)?.ext === "mp4")) };
+}
 async function adminEnter(b: Any): Promise<unknown> {
   const s = await sys();
   if (typeof b.admin !== "string") return { set: !!s.admin };
@@ -126,8 +139,9 @@ async function uploadUrl(b: Any, who: string): Promise<unknown> {
   if (!r.ok || !j?.url) { console.error("sign upload", r.status, JSON.stringify(j)); throw new Fail(502, "storage"); }
   return { asset, url: STORE + j.url };
 }
-async function urls(b: Any): Promise<unknown> {
-  const paths = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif|pdf|mp4)$/.test(p)).slice(0, 500);
+async function urls(b: Any, who: string): Promise<unknown> {
+  let paths: string[] = (Array.isArray(b.paths) ? b.paths : []).filter((p: unknown) => typeof p === "string" && /^[0-9a-f-]{16,40}\.(png|jpg|webp|gif|pdf|mp4)$/.test(p)).slice(0, 500);
+  if (paths.some((p) => p.endsWith(".mp4")) && !await seesVideo(b, who)) paths = paths.filter((p) => !p.endsWith(".mp4"));
   if (!paths.length) return { urls: {}, ttl: URL_TTL };
   const r = await fetch(STORE + "/object/sign/tues", { method: "POST", headers: sbHeaders(JSON_H), body: JSON.stringify({ expiresIn: URL_TTL, paths }) });
   const j = await r.json().catch(() => null);
@@ -180,10 +194,10 @@ Deno.serve(async (req) => {
   }
   const who = typeof b.who === "string" ? b.who.slice(0, 40) : "";
   try {
-    if (b.action === "state") return out(200, { docs: await rows("&kind=neq.sys") });
+    if (b.action === "state") return out(200, await state(b, who));
     if (b.action === "write") { await write(b, who); return out(200, { ok: true }); }
     if (b.action === "admin") return out(200, await adminEnter(b));
-    if (b.action === "urls") return out(200, await urls(b));
+    if (b.action === "urls") return out(200, await urls(b, who));
     if (b.action === "upload") return out(200, await uploadUrl(b, who));
     if (b.action === "seed") { await seed(b); return out(200, { ok: true }); }
     if (b.action === "ai") return out(200, await ai(b, who));

@@ -438,7 +438,9 @@ const fixedHtml=slot=>`<table class="kv songs"><colgroup><col style="width:3em">
 
 /* 악보: 이미지는 assets, 목록은 db의 scores */
 let scoreState='load',assetsNs=null,dbNs=null,downNs=null,sheet=null,upBusy=false,sheetMsg='',askDel='';
-const slotScores=k=>scores.filter(x=>x.slot===k).sort((x,y)=>x.ts-y.ts);
+/* 영상은 관리자에게만 보인다 */
+const canSee=x=>x.ext!=='mp4'||isAdmin();
+const slotScores=k=>scores.filter(x=>x.slot===k&&canSee(x)).sort((x,y)=>x.ts-y.ts);
 const isAlbum=k=>/^album-\d{4}-\d{2}-\d{2}$/.test(k);
 const isCard=k=>k.startsWith('card-')&&DATA.members.includes(k.slice(5));
 const slotName=k=>isCard(k)?k.slice(5)+' 소개':isAlbum(k)?md(k.slice(6))+' 사진':k==='fixed'?'고정악보':k==='fixed12'?'12월 고정악보':md(k)+' 악보';
@@ -536,7 +538,7 @@ function lock(){pass='';store.set('tues.pass','');loaded=false;lastDocs='';queue
 const poll=()=>{if(document.hidden||!pass||!loaded||!who||queue.length)return;pull().then(()=>netMsg('')).catch(e=>{if(e.status===401)lock();});};
 setInterval(poll,20000);document.addEventListener('visibilitychange',poll);
 /* 화면이 새로 올라오면 스스로 새로고침한다. 쓰거나 악보를 보는 중이면 끝날 때까지 기다린다 */
-const BUILD='20270101110411';
+const BUILD='20270101111213';
 const inUse=()=>{const l=document.getElementById('login-name'),p=document.getElementById('login-pass');return !!(editing||asg||busy||upBusy||allBusy||entering||queue.length||sending||['#edit','#paste','#assign','#sheets','#photo'].includes(location.hash)||!who&&(empty||l&&l.value||p&&p.value));};
 async function checkBuild(){if(document.hidden)return;let v='';try{const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(r.ok)v=(await r.text()).trim();}catch(e){}
   if(!/^\d{14}$/.test(v)||v<=BUILD||inUse())return;
@@ -613,7 +615,7 @@ async function login(){if(entering)return;const er=document.getElementById('logi
       await call('admin',{admin:val});adminPass=val;store.set('tues.admin',val);er.textContent='';}
     catch(e){er.textContent=e.code==='bad_admin'?'관리자 암호가 맞지 않습니다.':e.code==='locked'?'여러 번 틀려 잠겼습니다. 10분 뒤에 다시 해 주세요.':errText(e);return;}
     finally{entering=false;go.disabled=false;}}
-  who=v;store.set('tues.who',who);selected=selectedMine=null;shown=null;renderInfo();renderAll();location.hash='#notice';route();window.scrollTo(0,0);}
+  who=v;store.set('tues.who',who);selected=selectedMine=null;shown=null;renderInfo();renderAll();location.hash='#notice';route();window.scrollTo(0,0);if(isAdmin())pull().catch(()=>{});}
 /* 처음 한 번: 자료 파일을 서버에 넣는다. 끊기면 같은 파일을 다시 고르면 된다 */
 async function seedFrom(file){const er=document.getElementById('login-err'),inp=document.getElementById('seed-file');inp.disabled=true;
   try{const j=JSON.parse(await file.text());if(!j||!Array.isArray(j.docs)||!Array.isArray(j.files))throw new Error('bad');
@@ -681,7 +683,7 @@ const seenOf=()=>{const s=seenAll[who]||(seenAll[who]={});if(!s.d)s.d={};return 
 const saveSeen=()=>{try{localStorage.setItem(SKEY,JSON.stringify(seenAll));}catch(e){}};
 function newKeys(date){if(!isMember()||diff(date)<0)return [];const since=seenOf().d[date]||0,k=updates.filter(u=>u.date===date&&u.by!==who&&u.ts>since).map(u=>u.field);
   if(scores.some(x=>x.slot===date&&x.ts>since))k.push('setlist');return uniq(k);}
-const newAlbum=()=>isMember()&&scores.some(x=>isAlbum(x.slot)&&x.ts>(seenOf().album||0));
+const newAlbum=()=>isMember()&&scores.some(x=>isAlbum(x.slot)&&canSee(x)&&x.ts>(seenOf().album||0));
 function renderNew(){const ds=allDays(),on={notice:votes.some(vPending)||notices.some(unread),mine:ds.some(d=>myRoles(d).length&&newKeys(d.date).length),dates:ds.some(d=>newKeys(d.date).length),album:newAlbum(),info:false};
   document.querySelectorAll('[data-nw]').forEach(e=>{e.hidden=!who||!on[e.dataset.nw];});}
 /* 지금 보고 있는 것을 본 것으로 표시한다. 이번에 본 새 칸 표시는 화면을 떠날 때까지 남긴다 */
@@ -899,7 +901,7 @@ async function photoAct(k){if(!box)return;const l=slotScores(box.slot),i=l.findI
     catch(e){if(box){box.id=x.id;box.msg='삭제하지 못했습니다.';renderPhoto();}}}}
 /* 앨범: 날짜마다 한 묶음 */
 const albCount=l=>{const v=l.filter(isVid).length,p=l.length-v;return [p?p+'장':'',v?'영상 '+v+'개':''].filter(Boolean).join(' · ');};
-function renderAlbum(){const out=document.getElementById('album-out'),ds=allDays(),slots=[...new Set(scores.map(x=>x.slot).filter(isAlbum))].sort().reverse();
+function renderAlbum(){const out=document.getElementById('album-out'),ds=allDays(),slots=[...new Set(scores.filter(canSee).map(x=>x.slot).filter(isAlbum))].sort().reverse();
   let h=slots.map(k=>{const l=slotScores(k),d=ds.find(x=>x.date===k.slice(6));return `<article class="card"><header class="ch"><h2 class="num">${md(k.slice(6))}</h2><span class="meta">${d?esc(d.label)+' · ':''}${albCount(l)}</span>${downNs?`<button type="button" class="btn quiet sm" data-alb-all="${k}" style="margin-left:auto">전체다운</button>`:''}</header><div class="pad">${albGrid(k)}</div></article>`;}).join('')||'<p>'+dash+'</p>';
   if(isAdmin()){const past=ds.filter(d=>diff(d.date)<=0).reverse();if(past.length)h=`<div class="acts" style="margin-bottom:12px"><select id="album-date" aria-label="사진을 올릴 날짜"><option value="">사진 올릴 날짜</option>${past.map(d=>`<option value="${d.date}">${md(d.date)} ${esc(d.label)}</option>`).join('')}</select></div>`+h;}
   out.innerHTML=h;}
